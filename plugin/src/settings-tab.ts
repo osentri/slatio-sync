@@ -1,4 +1,4 @@
-import { App, Modal, PluginSettingTab, Platform, Setting, ButtonComponent, TextComponent, setIcon, type IconName } from 'obsidian';
+import { App, Modal, PluginSettingTab, Platform, Setting, ButtonComponent, TextComponent, setIcon } from 'obsidian';
 import type SlatioSyncPlugin from './main.js';
 import type { StatusLocation } from './settings.js';
 import { createSecrets, type SecretName } from './secrets.js';
@@ -67,7 +67,7 @@ export class SyncSettingsTab extends PluginSettingTab {
     this.refreshName = undefined;
     containerEl.empty();
     const paired = isPaired(this.plugin.settings, this.plugin.secrets);
-    const top = containerEl.createEl('div', { cls: 'slatio-settings-top' });
+    const top = containerEl.createDiv({ cls: 'slatio-settings-top' });
     this.topEl = top;
     this.unsubscribe = this.plugin.status.subscribe(snapshot => { this.drawTop(top, snapshot); this.refreshName?.(); });
     this.drawTop(top, this.plugin.status.get());
@@ -201,14 +201,14 @@ export class SyncSettingsTab extends PluginSettingTab {
     const head = new Setting(top).setName('Slatio').setHeading().nameEl;
     head.addClass('slatio-settings-head');
     const view = statusView(snapshot.state);
-    const badge = head.createEl('span', { cls: 'slatio-badge' });
+    const badge = head.createSpan({ cls: 'slatio-badge' });
     badge.setAttr('aria-label', view.label);
     badge.setAttr('data-state', view.state);
     badge.setAttr('data-role', view.role);
     badge.setAttr('data-spin', String(view.spin));
-    setIcon(badge.createEl('span', { cls: 'slatio-glyph' }), view.glyph as IconName);
+    setIcon(badge.createSpan({ cls: 'slatio-glyph' }), view.glyph);
     const paired = isPaired(this.plugin.settings, this.plugin.secrets);
-    badge.createEl('span', { cls: 'slatio-word', text: snapshot.state === 'off' ? 'Not paired' : view.word });
+    badge.createSpan({ cls: 'slatio-word', text: snapshot.state === 'off' ? 'Not paired' : view.word });
     top.createEl('p', { cls: 'slatio-muted', text: paired ? `Paired with ${this.plugin.pairingHost} as ${this.plugin.settings.deviceName}.` : 'Not paired.' });
   }
 

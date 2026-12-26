@@ -327,7 +327,7 @@ export function createRuntime(deps: {
       if (scan.stamps.size) {
         const latest = await runtime.state.load();
         const next = { ...latest, files: { ...latest.files } };
-        for (const [fid, stamp] of scan.stamps) if (next.files[fid]) next.files[fid] = { ...next.files[fid]!, ...stamp };
+        for (const [fid, stamp] of scan.stamps) if (next.files[fid]) next.files[fid] = { ...next.files[fid], ...stamp };
         await runtime.state.save(next);
       }
       return { status: 'ok', kid, changes: scan.changes, brake: scan.brake, canSend: scan.canSend, notices: scan.notices, counts: scan.counts, stamps: scan.stamps, held: scan.held };

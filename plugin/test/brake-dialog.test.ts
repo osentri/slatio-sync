@@ -11,6 +11,8 @@ class FakeNode implements PanelNode {
   readonly listeners: Array<() => void> = [];
   text = '';
   constructor(readonly tag = 'div') {}
+  createDiv(info: { cls?: string; text?: string } = {}): FakeNode { return this.createEl('div', info); }
+  createSpan(info: { cls?: string; text?: string } = {}): FakeNode { return this.createEl('span', info); }
   createEl(tag: string, info: { cls?: string; text?: string } = {}): FakeNode {
     const node = new FakeNode(tag);
     for (const cls of (info.cls ?? '').split(' ').filter(Boolean)) node.classes.add(cls);

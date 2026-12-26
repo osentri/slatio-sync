@@ -10,7 +10,7 @@ export type QueuedChange =
   | { kind: 'upsert' | 'delete'; path: string }
   | { kind: 'rename'; from: string; to: string };
 type PendingChange = { kind: 'modify' | 'create' | 'delete'; path: string } | { kind: 'rename'; from: string; to: string };
-type Timer = ReturnType<typeof setTimeout>;
+type Timer = number;
 interface Timers { set(callback: () => void, ms: number): Timer; clear(timer: Timer): void; now(): number }
 // group: changes settled together by state. A delete waits while a sibling that lands a file is pending.
 interface Item { id: number; change: PendingChange; paths: Set<string>; timer: Timer | undefined; order: number; addedAt: number; dueAt: number; attempts: number; waitForPull: boolean; group: number | undefined }
@@ -47,7 +47,7 @@ export class ChangeQueue<T = unknown> {
     onQueued?(): void;
     log?: Logger;
   }) {
-    this.timers = deps.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: t => clearTimeout(t), now: () => Date.now() };
+    this.timers = deps.timers ?? { set: (fn, ms) => window.setTimeout(fn, ms), clear: t => window.clearTimeout(t), now: () => Date.now() };
   }
 
   expectWrite(path: string, contentHash: string): void {
@@ -131,7 +131,7 @@ export class ChangeQueue<T = unknown> {
     }
 
     if (event.kind === 'create' && fingerprint) {
-      const deleted = [...this.pending.values()].find(item => item.change.kind === 'delete' && at - item.addedAt <= 3000 && this.hashes.get(item.change.path)?.hash === fingerprint!.hash && this.hashes.get(item.change.path)?.size === fingerprint!.size);
+      const deleted = [...this.pending.values()].find(item => item.change.kind === 'delete' && at - item.addedAt <= 3000 && this.hashes.get(item.change.path)?.hash === fingerprint.hash && this.hashes.get(item.change.path)?.size === fingerprint.size);
       if (deleted?.change.kind === 'delete') {
         const from = deleted.change.path;
         this.remove(deleted);

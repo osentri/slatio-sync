@@ -21,7 +21,7 @@ export default defineConfig([
     },
   },
   globalIgnores([
-    'main.js', '**/node_modules/**', '**/dist/**', '**/build/**', '**/test/**', '**/scripts/**', '**/docs/**',
+    'main.js', '**/node_modules/**', '**/dist/**', '**/build/**', '**/test/**', '**/test-support/**', '**/dev-preview/**', '**/obsidian-runner/**', '**/scripts/**', '**/docs/**',
     '**/*.test.*', '**/*.mjs', '**/*.cjs', '**/*.mts', '**/vite*', '.claude/**',
     'spikes/**', // not part of the public copy
   ]),

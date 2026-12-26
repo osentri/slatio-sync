@@ -149,7 +149,7 @@ export class TrustChecker {
       this.deps.log?.warn('trust.recheck', { reason: first.reason, detail: first.detail });
       this.rechecking = true;
       try {
-        await (this.deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(RECHECK_DELAY_MS);
+        await (this.deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))))(RECHECK_DELAY_MS);
         result = await withRetry(() => attempt(scope), { tries: 3, ...(this.deps.sleep ? { sleep: this.deps.sleep } : {}) });
       } catch (error) {
         // A refused login is final. Any other failure of the second read keeps the first alarm.
@@ -169,7 +169,7 @@ export class TrustChecker {
     try { remembered = await store.load(); }
     catch (error) { return alarmOf('unexpected', error); }
     let headerDoc: Doc | null;
-    try { headerDoc = await client.getDoc('vault:header') as Doc | null; }
+    try { headerDoc = await client.getDoc('vault:header'); }
     catch (error) {
       if (error instanceof CouchError) throw error;
       return alarmOf('unexpected', error);
@@ -211,8 +211,8 @@ export class TrustChecker {
     let checkpointDoc: Doc | null;
     let headerDoc: Doc | null;
     try {
-      checkpointDoc = await client.getDoc('vault:checkpoint') as Doc | null;
-      headerDoc = await client.getDoc('vault:header') as Doc | null;
+      checkpointDoc = await client.getDoc('vault:checkpoint');
+      headerDoc = await client.getDoc('vault:header');
     } catch (error) {
       if (error instanceof CouchError) throw error;
       return alarmOf('unexpected', error);
@@ -261,7 +261,7 @@ export class TrustChecker {
     const needed = checkpoint.parts.filter((id) => id !== '' && !this.partCache.has(id));
     let fetched: Array<Doc | null>;
     try {
-      fetched = await client.docsByIds(needed.map((id) => `cpp:${id}`)) as Array<Doc | null>;
+      fetched = await client.docsByIds(needed.map((id) => `cpp:${id}`));
     } catch (error) {
       if (error instanceof CouchError) throw error;
       return alarmOf('unexpected', error);
@@ -276,7 +276,7 @@ export class TrustChecker {
     if (missing.length) {
       let retry: Array<Doc | null>;
       try {
-        retry = await client.docsByIds(missing.map((id) => `cpp:${id}`)) as Array<Doc | null>;
+        retry = await client.docsByIds(missing.map((id) => `cpp:${id}`));
       } catch (error) {
         if (error instanceof CouchError) throw error;
         return alarmOf('unexpected', error);

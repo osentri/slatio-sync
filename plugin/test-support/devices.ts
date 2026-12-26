@@ -63,7 +63,7 @@ export function useRealQueue(device: Device): RealQueue {
       await hooks.after?.(change, result);
       return result;
     },
-    timers: { set: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => undefined, now: () => now },
+    timers: { set: () => 0 as unknown as number, clear: () => undefined, now: () => now },
   });
   const cq: RealQueue = {
     queue, hooks,

@@ -115,7 +115,7 @@ export class RecordStore {
       checkPath(row.path);
       store.records.set(row.fid, {
         fid: row.fid,
-        record: { g: row.g, p: row.path, d: row.d ?? false, ...(row.x ? { x: row.x as Record<string, unknown> } : {}) },
+        record: { g: row.g, p: row.path, d: row.d ?? false, ...(row.x ? { x: row.x } : {}) },
         ctDigest: row.ctDigest,
         digest: row.digest,
       });

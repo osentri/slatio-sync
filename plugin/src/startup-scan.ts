@@ -12,8 +12,8 @@ export const SCAN_DELETE_CAP = 10;
 export const LISTING_GAP_MS = 1500;
 const HASH_BATCH = 4;
 const LARGE_HASH_BYTES = 50 * 1024 * 1024;
-const yieldToLoop = () => new Promise<void>(resolve => setTimeout(resolve, 0));
-const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const yieldToLoop = () => new Promise<void>(resolve => window.setTimeout(resolve, 0));
+const defaultSleep = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
 
 export interface ScanCounts {
   local: number; tracked: number; untracked: number; modified: number; missing: number; renamed: number;

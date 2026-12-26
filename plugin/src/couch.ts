@@ -14,7 +14,7 @@ export function isTransient(err: unknown): boolean {
 
 export async function withRetry<T>(fn: () => Promise<T>, options: { tries?: number; baseMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<T> {
   const tries = options.tries ?? 3;
-  const sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  const sleep = options.sleep ?? (ms => new Promise(resolve => window.setTimeout(resolve, ms)));
   for (let attempt = 0; ; attempt++) {
     try { return await fn(); }
     catch (error) {

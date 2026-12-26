@@ -107,7 +107,7 @@ export async function exportPublicRaw(key: CryptoKey): Promise<Uint8Array> {
 // ---- Authority key (section 3.3): ECDSA P-256, held by Slatio, public part pinned by devices ----
 
 export async function generateAuthorityKey(): Promise<CryptoKeyPair> {
-  return crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']) as Promise<CryptoKeyPair>;
+  return crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
 }
 
 export function importAuthorityPublic(raw: Uint8Array): Promise<CryptoKey> {
@@ -148,7 +148,7 @@ export async function verifyP1363(publicKey: CryptoKey, sig: Uint8Array, data: U
  * CryptoKey. Only test fixtures pass `extractable: true`.
  */
 export async function generateDeviceKey(opts: { extractable?: boolean } = {}): Promise<CryptoKeyPair> {
-  return crypto.subtle.generateKey(ECDH, opts.extractable ?? false, ['deriveBits']) as Promise<CryptoKeyPair>;
+  return crypto.subtle.generateKey(ECDH, opts.extractable ?? false, ['deriveBits']);
 }
 
 export function importDevicePublic(raw: Uint8Array): Promise<CryptoKey> {

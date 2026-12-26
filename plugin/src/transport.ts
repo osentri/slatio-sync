@@ -22,10 +22,10 @@ export function obsidianTransport(requestUrl: typeof import('obsidian').requestU
 }
 
 // Timers are wrapped, not passed as methods: Obsidian's setTimeout throws 'Illegal invocation' when called with another object as this.
-export function withTimeout(transport: Transport, ms: number, timers: { set: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>; clear: typeof clearTimeout } = { set: (fn, ms) => setTimeout(fn, ms), clear: t => clearTimeout(t) }): Transport {
+export function withTimeout(transport: Transport, ms: number, timers: { set: (fn: () => void, ms: number) => number; clear: typeof clearTimeout } = { set: (fn, ms) => window.setTimeout(fn, ms), clear: t => window.clearTimeout(t) }): Transport {
   return {
     request(req) {
-      let timer: ReturnType<typeof setTimeout>;
+      let timer: number;
       const timeout = new Promise<never>((_, reject) => {
         timer = timers.set(() => reject(new TransportTimeoutError()), req.timeoutMs ?? ms);
       });

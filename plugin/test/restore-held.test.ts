@@ -261,7 +261,7 @@ describe('Restore from Slatio', () => {
     const { device, first } = await braked(w.a, w.fake, w.slatio);
     // A test clock: the queue's 1.5 s and 3 s delays are only due once the clock moves past them.
     const clock = { at: Date.now() };
-    const timers = { set: (fn: () => void, ms: number) => setTimeout(fn, ms), clear: (t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>), now: () => clock.at };
+    const timers = { set: (fn: () => void, ms: number) => setTimeout(fn, ms) as unknown as number, clear: (t: unknown) => clearTimeout(t as number), now: () => clock.at };
     const changeQueue = new ChangeQueue<PushResult>({ handler: change => device.runtime.push(change), timers });
     changeQueue.notify({ kind: 'modify', path: w.paths[0]! });
 

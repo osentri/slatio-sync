@@ -31,7 +31,7 @@ export function brakeModel(brake: BrakeHold | null): BrakeView | null {
   const pull = brake.source === 'pull';
   const listed: BrakeView['listed'] = [
     ...brake.paths.deleted.map(path => ({ label: 'Deleted' as const, path })),
-    ...brake.paths.edited.map(path => ({ label: (pull ? 'Changed' : 'Edited') as Kind, path })),
+    ...brake.paths.edited.map(path => ({ label: pull ? ('Changed' as const) : ('Edited' as const), path })),
     ...brake.paths.added.map(path => ({ label: 'New' as const, path })),
   ];
   const notice = brake.changed === true ? 'The list changed. Check it again.' : '';
@@ -66,18 +66,18 @@ export function renderBrake(root: PanelNode, view: BrakeView, onClose: () => voi
   root.createEl('h2', { text: view.title });
   root.createEl('p', { text: view.lead });
 
-  const counts = root.createEl('div', { cls: 'slatio-brake-counts' });
+  const counts = root.createDiv({ cls: 'slatio-brake-counts' });
   for (const count of view.counts) {
-    const cell = counts.createEl('div', { cls: 'slatio-brake-count' });
-    cell.createEl('span', { cls: 'slatio-count', text: String(count.value) });
-    cell.createEl('span', { cls: 'slatio-muted', text: count.label.toLowerCase() });
+    const cell = counts.createDiv({ cls: 'slatio-brake-count' });
+    cell.createSpan({ cls: 'slatio-count', text: String(count.value) });
+    cell.createSpan({ cls: 'slatio-muted', text: count.label.toLowerCase() });
   }
 
   // The list stays short: five sample paths and "and N more", so it never pushes the buttons off screen.
-  const list = root.createEl('div', { cls: 'slatio-brake-list' });
+  const list = root.createDiv({ cls: 'slatio-brake-list' });
   const toggle = list.createEl('button', { cls: 'slatio-btn slatio-plain slatio-brake-toggle', text: 'Show list' });
   toggle.setAttr('type', 'button');
-  const rows = list.createEl('div', { cls: 'slatio-brake-rows' });
+  const rows = list.createDiv({ cls: 'slatio-brake-rows' });
   let open = false;
   toggle.addEventListener('click', () => {
     open = !open;
@@ -85,17 +85,17 @@ export function renderBrake(root: PanelNode, view: BrakeView, onClose: () => voi
     rows.empty();
     if (!open) return;
     for (const item of view.listed.slice(0, BRAKE_SAMPLE)) {
-      const row = rows.createEl('div', { cls: 'slatio-row' });
-      row.createEl('div', { cls: 'slatio-muted', text: item.label });
-      row.createEl('div', { cls: 'slatio-path', text: item.path });
+      const row = rows.createDiv({ cls: 'slatio-row' });
+      row.createDiv({ cls: 'slatio-muted', text: item.label });
+      row.createDiv({ cls: 'slatio-path', text: item.path });
     }
-    if (view.listed.length > BRAKE_SAMPLE) rows.createEl('div', { cls: 'slatio-muted', text: `and ${view.listed.length - BRAKE_SAMPLE} more` });
+    if (view.listed.length > BRAKE_SAMPLE) rows.createDiv({ cls: 'slatio-muted', text: `and ${view.listed.length - BRAKE_SAMPLE} more` });
   });
 
   if (view.notice) root.createEl('p', { text: view.notice });
   root.createEl('p', { cls: 'slatio-muted', text: view.help });
 
-  const footer = root.createEl('div', { cls: 'slatio-footer slatio-brake-footer' });
+  const footer = root.createDiv({ cls: 'slatio-footer slatio-brake-footer' });
   const notNow = footer.createEl('button', { cls: 'slatio-btn slatio-plain', text: 'Not now' });
   notNow.setAttr('type', 'button');
   notNow.addEventListener('click', onClose);

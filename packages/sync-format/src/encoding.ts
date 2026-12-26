@@ -19,7 +19,7 @@ export function fromUtf8(b: Uint8Array): string {
 
 /** WebCrypto wants an ArrayBuffer-backed view; copy so offsets and shared buffers never leak in. */
 export function ab(b: Uint8Array): ArrayBuffer {
-  return new Uint8Array(b).buffer as ArrayBuffer;
+  return new Uint8Array(b).buffer;
 }
 
 export function concat(...parts: Uint8Array[]): Uint8Array {

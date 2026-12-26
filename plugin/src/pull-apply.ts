@@ -199,7 +199,7 @@ export async function applyCandidates(
           if (localBytes.length === bytes!.length && localBytes.every((value, index) => value === bytes![index])) {
             nextFiles[item.fid] = { path: deferredPaths.get(item.fid) ?? item.record.p, rev: item.doc._rev ?? '', g: item.record.g, kid: String(item.doc.kid), syncedHash: item.record.h };
             if (item.record.k === 'text' && /\.(md|txt|json|canvas|base)$/i.test(item.path)) {
-              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes!)); } catch { /* Non-UTF-8 text has no merge base. */ }
+              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); } catch { /* Non-UTF-8 text has no merge base. */ }
             }
             terminalOutcomes.add(item.fid);
             continue;
@@ -219,7 +219,7 @@ export async function applyCandidates(
               if (!await replaceFile(deps.io, guardPath(item.path), localBytes, bytes!, item.record.mt)) { hold(item.fid, item.path, 'toctou'); continue; }
             }
             if (item.record.k === 'text' && /\.(md|txt|json|canvas|base)$/i.test(item.path)) {
-              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes!)); } catch { /* Non-UTF-8 text has no merge base. */ }
+              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); } catch { /* Non-UTF-8 text has no merge base. */ }
             }
           } catch { result.retry.push(item.fid); result.heldReasons![item.fid] = 'conflict-copy-write-failed'; continue; }
           nextFiles[item.fid] = { path: deferredPaths.get(item.fid) ?? item.record.p, rev: item.doc._rev ?? '', g: item.record.g, kid: String(item.doc.kid), syncedHash: item.record.h };
@@ -235,7 +235,7 @@ export async function applyCandidates(
             // The file already holds the remote bytes (a send whose answer was lost, or a pull cut short): nothing to merge or copy.
             nextFiles[item.fid] = { path: deferredPaths.get(item.fid) ?? item.record.p, rev: item.doc._rev ?? '', g: item.record.g, kid: String(item.doc.kid), syncedHash: item.record.h };
             if (item.record.k === 'text' && /\.(md|txt|json|canvas|base)$/i.test(item.path)) {
-              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes!)); } catch { /* Non-UTF-8 text has no merge base. */ }
+              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); } catch { /* Non-UTF-8 text has no merge base. */ }
             }
             terminalOutcomes.add(item.fid);
             continue;
@@ -247,7 +247,7 @@ export async function applyCandidates(
               if (!await replaceFile(deps.io, guardPath(item.path), localBytes, bytes!, item.record.mt)) { hold(item.fid, item.path, 'toctou'); continue; }
             } catch { result.retry.push(item.fid); result.heldReasons![item.fid] = 'merge-write-failed'; continue; }
             if (item.record.k === 'text' && /\.(md|txt|json|canvas|base)$/i.test(item.path)) {
-              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes!)); } catch { /* Non-UTF-8 text has no merge base. */ }
+              try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); } catch { /* Non-UTF-8 text has no merge base. */ }
             }
             nextFiles[item.fid] = { path: deferredPaths.get(item.fid) ?? item.record.p, rev: item.doc._rev ?? '', g: item.record.g, kid: String(item.doc.kid), syncedHash: item.record.h };
             result.merged!.push(item.path);
@@ -269,7 +269,7 @@ export async function applyCandidates(
           let localText: string | undefined;
           let remoteText: string | undefined;
           let baseText: string | null = null;
-          try { localText = decoder.decode(localBytes); remoteText = decoder.decode(bytes!); baseText = await baseStore!.get(item.fid); }
+          try { localText = decoder.decode(localBytes); remoteText = decoder.decode(bytes); baseText = await baseStore!.get(item.fid); }
           catch { /* Non-UTF-8 or unavailable base content uses a conflict copy. */ }
           let merge: ReturnType<typeof mergeText> = { status: 'conflict' };
           if (!item.noMerge && item.record.k === 'text' && baseText !== null && localText !== undefined && remoteText !== undefined &&
@@ -367,7 +367,7 @@ export async function applyCandidates(
           if (item.action === 'restore' && applied === 'written') result.restored!.push(item.path);
           if (applied === 'written' || applied === 'unchanged') terminalOutcomes.add(item.fid);
           if (item.record.k === 'text' && /\.(md|txt|json|canvas|base)$/i.test(item.path)) {
-            try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes!)); }
+            try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); }
             catch { /* Do not store non-UTF-8 text as a merge base. */ }
           }
           nextFiles[item.fid] = {

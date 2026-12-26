@@ -238,7 +238,7 @@ export class PushEngine {
           at: now,
           ...(x ? { x } : {}),
         };
-        const { sealed } = await this.putRecord(keys, fid, record, prior!);
+        const { sealed } = await this.putRecord(keys, fid, record, prior);
         const nextState = { ...state, files: { ...state.files } };
         delete nextState.files[fid];
         await this.deps.stateStore.save(nextState);

@@ -131,8 +131,8 @@ async function loadSaved(files: FileStore): Promise<Saved> {
 }
 
 export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
-  const now = deps.now ?? Date.now;
-  const timers = deps.timers ?? { set: (fn: () => void, ms: number) => setTimeout(fn, ms), clear: (timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>) };
+  const now = (): number => (deps.now ? deps.now() : Date.now());
+  const timers = deps.timers ?? { set: (fn: () => void, ms: number) => window.setTimeout(fn, ms), clear: (timer: unknown) => window.clearTimeout(timer as ReturnType<typeof setTimeout>) };
   const open = deps.openNotices ?? openNotices;
   const wording = deps.codeWording ?? CODE_WORDING;
   const loading = loadSaved(deps.files);
@@ -172,7 +172,7 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
     const doc = await deadline(deps.couch.getDoc(`st:${deps.deviceId}`));
     if (!doc) return { raw: null, rev: undefined };
     let raw: number | null = null;
-    try { raw = (await openStatus(plain(doc), deps.vid, deps.vaultKey)).seq; }
+    try { raw = (await openStatus(plain(doc), deps.vid, (kid) => deps.vaultKey(kid))).seq; }
     catch (error) { deps.log?.warn('status.seq.ignored', { kind: kindOf(error) }); }
     return { raw, rev: typeof doc._rev === 'string' ? doc._rev : undefined };
   };
@@ -222,7 +222,7 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
       catch { complete = false; continue; }
       if (!doc) continue;
       let list: SignedNotice[];
-      try { list = await open(plain(doc), deps.vid, deps.vaultKey, await authorityKey(), at); }
+      try { list = await open(plain(doc), deps.vid, (kid) => deps.vaultKey(kid), await authorityKey(), at); }
       catch (error) { deps.log?.warn('status.notice.ignored', { kind: kindOf(error) }); continue; }
       for (const notice of list) {
         expiry.set(notice.id, Date.parse(notice.expiresAt));

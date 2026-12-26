@@ -168,7 +168,7 @@ describe('vault paths in the log', () => {
     expect((await runtime.push({ kind: 'delete', path: 'PRIVATE-merge.md' })).status).toBe('skipped');
     // queue.stuck.
     let clock = 0;
-    const stuck = new ChangeQueue({ handler: async () => ({ status: 'refused', reason: 'error', detail: 'x' }), log, timers: { set: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => undefined, now: () => clock } });
+    const stuck = new ChangeQueue({ handler: async () => ({ status: 'refused', reason: 'error', detail: 'x' }), log, timers: { set: () => 0 as unknown as number, clear: () => undefined, now: () => clock } });
     stuck.notify({ kind: 'modify', path: 'PRIVATE-stuck.md' }, { force: true });
     await stuck.flush();
     clock += 2000;

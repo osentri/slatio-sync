@@ -50,7 +50,7 @@ export function readDeviceIdentity(local: DeviceLocal, ovid: string): Partial<De
   if (!text) return null;
   try {
     const value: unknown = JSON.parse(text);
-    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Partial<DeviceIdentity> : null;
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch { return null; }
 }
 

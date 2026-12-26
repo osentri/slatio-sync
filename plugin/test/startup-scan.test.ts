@@ -611,7 +611,7 @@ describe('startup scan', () => {
     const results: Array<{ status: string }> = [];
     const watch = new ChangeQueue({
       handler: change => a.runtime.push(change),
-      timers: { set: fn => setTimeout(fn, 1_000_000), clear: timer => clearTimeout(timer), now: () => now },
+      timers: { set: fn => setTimeout(fn, 1_000_000) as unknown as number, clear: timer => clearTimeout(timer as never), now: () => now },
       onResult: result => { if (result) results.push(result); },
     });
     for (const event of pendingEvents(['notes/a.md'], () => false)) watch.notify(event);

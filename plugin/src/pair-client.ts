@@ -31,7 +31,7 @@ export type PairFailure = 'checkpoint_fork' | 'refused' | 'already_paired' | 'li
 export type PairResult = { ok: true; binding: 'assigned' | 'kept' } | { ok: false; reason: PairFailure; detail?: string };
 const fail = (reason: PairFailure, detail?: string): PairResult => ({ ok: false, reason, ...(detail ? { detail } : {}) });
 /** Strips control, bidi and zero-width characters, keeps 64 characters: the Slatio side shows it as plain text. */
-const displayName = (text: string) => [...text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu, '')].slice(0, 64).join('').trim();
+const displayName = (text: string) => [...text.replace(/[\p{Cc}\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu, '')].slice(0, 64).join('').trim();
 function serverCode(json: any): string {
   return typeof json?.error === 'string' && /^[a-z_]{1,40}$/.test(json.error) ? ` ${json.error}` : '';
 }
@@ -54,10 +54,10 @@ function validUtcExpiry(value: string): number | null {
 }
 async function deadline<T>(promise: Promise<T>, signal?: AbortSignal, timeoutMs = 20_000): Promise<T> {
   if (signal?.aborted) throw new Aborted();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: number | undefined;
   let onAbort: (() => void) | undefined;
   const stopped = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('request timeout')), timeoutMs);
+    timer = window.setTimeout(() => reject(new Error('request timeout')), timeoutMs);
     if (signal) {
       onAbort = () => reject(new Aborted());
       signal.addEventListener('abort', onAbort, { once: true });
@@ -65,7 +65,7 @@ async function deadline<T>(promise: Promise<T>, signal?: AbortSignal, timeoutMs 
   });
   try { return await Promise.race([promise, stopped]); }
   finally {
-    if (timer) clearTimeout(timer);
+    if (timer) window.clearTimeout(timer);
     if (onAbort) signal?.removeEventListener('abort', onAbort);
   }
 }
@@ -112,7 +112,7 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
       if (sid.length !== 16 || b64u(sid) !== claimed.json.sid || spk.length !== 65 || spk[0] !== 4 || b64u(spk) !== claimed.json.spk) return fail('unavailable');
     } catch { return fail('unavailable'); }
     stage = 'derive secrets';
-    await crypto.subtle.importKey('raw', new Uint8Array(spk).buffer as ArrayBuffer, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    await crypto.subtle.importKey('raw', new Uint8Array(spk).buffer, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
     const keys = await pairSecrets({ ownPrivate: eph.privateKey, otherPublicRaw: spk, token, sid, dpk, spk, commit });
     const ctx = pairContext(sid, dpk, spk, commit);
     stage = 'reveal';

@@ -91,7 +91,7 @@ export class PullEngine {
             record: { ...decision.record }, kid: String(doc.kid) } as Parameters<typeof this.deps.recordStore.set>[0]);
           trail(decision.fid, `accepted g=${decision.record.g} rev=${doc._rev ?? ''}`);
           accepted.set(decision.fid, { doc, fid: decision.fid, record: decision.record });
-        } else if (decision.status === 'skipped' && decision.reason === 'retiring-uncovered') { const fid = String(doc._id).slice(2); result.retry.push(fid); result.heldReasons![fid] = 'retiring-uncovered'; }
+        } else if (decision.status === 'skipped' && decision.reason === 'retiring-uncovered') { const fid = String(doc._id).slice(2); result.retry.push(fid); result.heldReasons[fid] = 'retiring-uncovered'; }
       }
       seq = feedSeq;
     };

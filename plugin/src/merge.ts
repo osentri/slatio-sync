@@ -190,7 +190,7 @@ export function mergeJson(base: string, local: string, remote: string): MergeRes
     const l = parseJson(local);
     const r = parseJson(remote);
     if (!isPlainObject(b) || !isPlainObject(l) || !isPlainObject(r)) return { status: 'conflict' };
-    const merged = mergeValue(b as JsonValue, l as JsonValue, r as JsonValue);
+    const merged = mergeValue(b, l, r);
     if (merged === MISSING || merged === CONFLICT || !isPlainObject(merged)) return { status: 'conflict' };
     // Keep the local file's layout, so a merge does not push whitespace churn. Strings hold no raw newline.
     const eol = local.includes('\r\n') ? '\r\n' : '\n';

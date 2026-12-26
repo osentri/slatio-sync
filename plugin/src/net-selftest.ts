@@ -19,7 +19,7 @@ export async function runNetSelfTest(input: {
       lines.push(`${label} ${url}: ${input.now() - start}ms status ${response.status} text ${JSON.stringify(response.text.slice(0, 80))}`);
     } catch (error) {
       const e = error as Error;
-      const own = Object.fromEntries(['status', 'code', 'errno'].filter(key => Object.hasOwn(error ?? {}, key)).map(key => [key, (error as any)[key]]));
+      const own = Object.fromEntries(['status', 'code', 'errno'].filter(key => Object.hasOwn(error ?? {}, key)).map(key => [key, (error as Record<string, unknown>)[key]]));
       lines.push(`${label} ${url}: ${input.now() - start}ms exception name=${String(e?.name ?? 'Error')} message=${String(e?.message ?? error)} stack=${JSON.stringify(String(e?.stack ?? '').split('\n').slice(0, 3))} own=${JSON.stringify(own)}`);
     }
   };

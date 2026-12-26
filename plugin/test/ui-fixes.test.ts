@@ -96,7 +96,7 @@ describe('watchBrake (large-change dialog follows the status)', () => {
 
   function fakeRoot() {
     const empty = vi.fn();
-    const root: PanelNode = { createEl: () => root, addClass() {}, setAttr() {}, setText() {}, empty, addEventListener() {} };
+    const root: PanelNode = { createEl: () => root, createDiv: () => root, createSpan: () => root, addClass() {}, setAttr() {}, setText() {}, empty, addEventListener() {} };
     return { root, empty };
   }
 

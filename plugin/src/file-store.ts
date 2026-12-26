@@ -203,6 +203,7 @@ export function indexedDbFileStore(appId: string, ovid: string, factory: DeviceD
         const store = tx.objectStore(STORE);
         let failure: unknown;
         tx.oncomplete = () => resolve();
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rejects with the original caught value so callers see it unchanged
         tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error('IndexedDB update failed'));
         const get = store.get(k);
         get.onsuccess = () => {

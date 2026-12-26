@@ -20,12 +20,12 @@ export function createChangePoller(deps: {
   let generation = 0;
   let cursor: string | number | undefined;
   let failures = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: number | undefined;
   let resume: (() => void) | undefined;
 
   const pause = (ms: number) => new Promise<void>(done => {
     resume = done;
-    timer = setTimeout(() => { timer = undefined; resume = undefined; done(); }, ms);
+    timer = window.setTimeout(() => { timer = undefined; resume = undefined; done(); }, ms);
   });
 
   const loop = async (mine: number): Promise<void> => {
@@ -68,7 +68,7 @@ export function createChangePoller(deps: {
     stop(): void {
       generation++;
       running = false;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       timer = undefined;
       resume?.();
       resume = undefined;

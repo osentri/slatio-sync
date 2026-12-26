@@ -1,4 +1,4 @@
-import { Notice, type App, Platform, Plugin, TFile, TFolder, Modal, Setting, apiVersion, setIcon, type IconName } from 'obsidian';
+import { Notice, type App, Platform, Plugin, TFile, TFolder, Modal, Setting, apiVersion, setIcon } from 'obsidian';
 import { DEFAULT_SETTINGS, chooseDeviceId, type SyncSettings } from './settings.js';
 import { createSecrets } from './secrets.js';
 import { SyncSettingsTab, confirmForgetVaultBinding } from './settings-tab.js';
@@ -46,7 +46,7 @@ class SyncPanelModal extends Modal {
   onOpen(): void {
     if (Platform.isPhone) this.modalEl.addClass('slatio-sheet');
     this.contentEl.addClass('slatio-panel');
-    const icon = (parent: PanelNode, name: string) => setIcon(parent as unknown as HTMLElement, name as IconName);
+    const icon = (parent: PanelNode, name: string) => setIcon(parent as unknown as HTMLElement, name);
     let last = '';
     const draw = (snapshot: StatusSnapshot) => {
       const now = Date.now();
@@ -57,7 +57,7 @@ class SyncPanelModal extends Modal {
       const focused = this.contentEl.querySelector<HTMLElement>('button[data-action]:focus');
       const action = focused?.getAttribute('data-action');
       const path = focused?.getAttribute('data-path') ?? null;
-      renderPanel(this.contentEl as unknown as PanelNode, snapshot, now, button => void this.act(button), icon);
+      renderPanel(this.contentEl, snapshot, now, button => void this.act(button), icon);
       if (!focused) return;
       const same = [...this.contentEl.querySelectorAll<HTMLElement>('button[data-action]')].find(el => el.getAttribute('data-action') === action && el.getAttribute('data-path') === path);
       same?.focus();
@@ -184,7 +184,7 @@ export default class SlatioSyncPlugin extends Plugin {
     this.registerObsidianProtocolHandler('slatio-sync', params => {
       this.log.info('protocol.open', { paramKeys: Object.keys(params) });
       try {
-        const rebuilt = rebuildPairLink(params as Record<string, string>);
+        const rebuilt = rebuildPairLink(params);
         if (!rebuilt.ok) { this.lastPairingError = `Invalid pairing link: ${rebuilt.reason}`; this.log.error('pair.error', { error: this.lastPairingError }); this.notify(this.lastPairingError); return; }
         const link = rebuilt.link;
         void startPairing(this, link, obsidianApi).catch(error => { this.lastPairingError = redactPairingError(`Pairing failed: ${error instanceof Error ? error.message : String(error)}`, link); this.log.error('pair.error', { error: this.lastPairingError }); this.notify(this.lastPairingError); });
@@ -233,11 +233,11 @@ export default class SlatioSyncPlugin extends Plugin {
     });
     this.app.workspace.onLayoutReady(() => this.startSync());
     // Mobile suspends the long-poll in the background; it restarts when the app is visible again.
-    if (Platform.isMobile) this.registerDomEvent(document, 'visibilitychange', () => this.onVisibilityChange());
+    if (Platform.isMobile) this.registerDomEvent(activeDocument, 'visibilitychange', () => this.onVisibilityChange());
   }
 
   private onVisibilityChange(): void {
-    if (document.hidden) { this.poller?.stop(); return; }
+    if (activeDocument.hidden) { this.poller?.stop(); return; }
     if (this.intervalId === undefined || this.stopped || !this.runtime?.ready().ok) return;
     void this.runPull();
     this.poller?.start();
@@ -278,7 +278,7 @@ export default class SlatioSyncPlugin extends Plugin {
         this.openPanel();
       });
     }
-    const icon = (parent: StatusNode, name: string) => setIcon(parent as HTMLElement, name as IconName);
+    const icon = (parent: StatusNode, name: string) => setIcon(parent as HTMLElement, name);
     const draw = (snapshot: StatusSnapshot) => {
       const view = statusView(snapshot.state);
       if (chip) drawChip(chip, view, icon);
@@ -288,8 +288,8 @@ export default class SlatioSyncPlugin extends Plugin {
     this.register(this.status.subscribe(draw));
     this.applyStatusLocation = () => {
       const where = chip ? this.settings.statusLocation : 'ribbon';
-      (ribbon as HTMLElement).toggle?.(where !== 'statusbar');
-      (chip as HTMLElement | undefined)?.toggle?.(where !== 'ribbon');
+      (ribbon).toggle?.(where !== 'statusbar');
+      (chip)?.toggle?.(where !== 'ribbon');
     };
     this.applyStatusLocation();
   }
@@ -319,7 +319,7 @@ export default class SlatioSyncPlugin extends Plugin {
     modal.contentEl.addClass('slatio-panel');
     modal.open();
     this.brakeModal = modal;
-    const stop = watchBrake(this.status, modal.contentEl as unknown as PanelNode, () => modal.close(), brake => void (brake.source === 'pull' ? this.applyPullBrake(brake) : this.sendBrake(brake)), brake => void this.restoreBrake(brake));
+    const stop = watchBrake(this.status, modal.contentEl, () => modal.close(), brake => void (brake.source === 'pull' ? this.applyPullBrake(brake) : this.sendBrake(brake)), brake => void this.restoreBrake(brake));
     modal.onClose = () => { stop(); if (this.brakeModal === modal) this.brakeModal = null; };
   }
 
@@ -598,7 +598,7 @@ export default class SlatioSyncPlugin extends Plugin {
       let paths: unknown;
       try { paths = JSON.parse(text); } catch { return; }
       if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) return;
-      for (const event of pendingEvents(paths as string[], path => vaultFile(this.app, path) !== null)) this.queue.notify(event);
+      for (const event of pendingEvents(paths, path => vaultFile(this.app, path) !== null)) this.queue.notify(event);
       await files.write('pending.json', '[]');
     }).catch(() => undefined);
     const ready = () => this.runtime?.ready().ok === true;
@@ -661,7 +661,7 @@ export default class SlatioSyncPlugin extends Plugin {
     this.intervalId = this.registerInterval(window.setInterval(() => {
       if (!this.stopped && this.runtime?.ready().ok && this.pullStartedAt === null) void this.runPull();
     }, 30_000));
-    if (this.runtime.ready().ok && !(Platform.isMobile && document.hidden)) this.poller?.start();
+    if (this.runtime.ready().ok && !(Platform.isMobile && activeDocument.hidden)) this.poller?.start();
   }
 
   // The poller's wake: a plain pull, nothing approved. Ends the loop on an alarm; a failed or transient pull is retried after a backoff.
@@ -808,6 +808,7 @@ export default class SlatioSyncPlugin extends Plugin {
     if (notice) this.toast(notice.cause, notice.text, notice.action);
   }
 
+  // eslint-disable-next-line obsidianmd/no-misused-promises -- Obsidian ignores the return value; tests await this async teardown.
   async onunload(): Promise<void> {
     this.log?.info('plugin.unload');
     this.stopped = true;

@@ -76,7 +76,7 @@ describe('a local rename and a remote edit of the same note', () => {
 
 describe('ChangeQueue.renameTarget', () => {
   it('names the new name of a queued rename by its old name', async () => {
-    const queue = new ChangeQueue({ handler: async () => ({ status: 'pushed' }), timers: { set: () => 0 as unknown as ReturnType<typeof setTimeout>, clear: () => undefined, now: () => 0 } });
+    const queue = new ChangeQueue({ handler: async () => ({ status: 'pushed' }), timers: { set: () => 0 as unknown as number, clear: () => undefined, now: () => 0 } });
     queue.notify({ kind: 'rename', from: 'a.md', to: 'b.md' });
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(queue.renameTarget('a.md')).toBe('b.md');

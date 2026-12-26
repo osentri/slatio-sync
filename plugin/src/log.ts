@@ -161,8 +161,8 @@ export function createLogger(options: LoggerOptions): Logger {
     const lost = pending;
     if (!lines.length && !lost) return;
     const text = lines.join('') + (lost ? makeLine('warn', 'log.dropped', { count: lost }) : '');
-    let deadline: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<boolean>(resolve => { deadline = setTimeout(resolve, FLUSH_TIMEOUT_MS, false); });
+    let deadline: number | undefined;
+    const timeout = new Promise<boolean>(resolve => { deadline = window.setTimeout(resolve, FLUSH_TIMEOUT_MS, false); });
     const attempt = (async () => {
       if (await io.size(path) === null) {
         await io.mkdirp(dir);
@@ -172,7 +172,7 @@ export function createLogger(options: LoggerOptions): Logger {
       return true;
     })().catch(() => false);
     const ok = await Promise.race([attempt, timeout]);
-    clearTimeout(deadline);
+    window.clearTimeout(deadline);
     if (ok) pending -= lost;
     else { dropped += lines.length; pending += lines.length; }
   };
@@ -183,7 +183,7 @@ export function createLogger(options: LoggerOptions): Logger {
     running = p;
     return p;
   };
-  const timer = setInterval(() => { void flushNow(); }, flushMs);
+  const timer = window.setInterval(() => { void flushNow(); }, flushMs);
   const emit = (level: Level, ev: string, fields: LogFields | undefined, cid?: string, base?: LogFields) => {
     try {
       if (closed) { dropped++; return; }
@@ -219,7 +219,7 @@ export function createLogger(options: LoggerOptions): Logger {
     async close() {
       if (closed) { await running; return; }
       closed = true; // first, so lines logged while closing are rejected and counted
-      clearInterval(timer);
+      window.clearInterval(timer);
       await running;
       await flushNow();
     },
@@ -239,9 +239,9 @@ export function createLogger(options: LoggerOptions): Logger {
       },
       span: (ev, fields) => spanOf(scope, ev, fields),
       flush: flushNow,
-      close: logger.close,
-      setLevel: logger.setLevel,
-      getStats: logger.getStats,
+      close: () => logger.close(),
+      setLevel: (level) => logger.setLevel(level),
+      getStats: () => logger.getStats(),
     };
     return scope;
   }

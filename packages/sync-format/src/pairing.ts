@@ -14,19 +14,19 @@ function baseAddress(server: URL): string { return server.origin + server.pathna
 export function parsePairLink(text: string): PairLink {
   try {
     const url = new URL(text);
-    if (text.trim() !== text || /[\r\n\t ]/.test(text) || /[&#]$/.test(text) || /#(?:$|&)/.test(text)) throw 0;
-    if (url.protocol !== 'obsidian:' || url.hostname !== 'slatio-sync' || url.pathname !== '' || text.includes('#') || url.username || url.password) throw 0;
+    if (text.trim() !== text || /[\r\n\t ]/.test(text) || /[&#]$/.test(text) || /#(?:$|&)/.test(text)) throw new Error('invalid');
+    if (url.protocol !== 'obsidian:' || url.hostname !== 'slatio-sync' || url.pathname !== '' || text.includes('#') || url.username || url.password) throw new Error('invalid');
     const params = [...url.searchParams.entries()];
-    if (params.length !== 3 || new Set(params.map(([k]) => k)).size !== 3 || params.some(([k]) => !['v','u','t'].includes(k))) throw 0;
+    if (params.length !== 3 || new Set(params.map(([k]) => k)).size !== 3 || params.some(([k]) => !['v','u','t'].includes(k))) throw new Error('invalid');
     const v = url.searchParams.get('v')!, u = url.searchParams.get('u')!, t = url.searchParams.get('t')!;
-    if (v !== '1' || !/^[A-Za-z0-9_-]{43}$/.test(t) || fromB64u(t).length !== TOKEN_BYTES || b64u(fromB64u(t)) !== t) throw 0;
-    if (!u || /[@?#\\\r\n\t ]/.test(u)) throw 0;
+    if (v !== '1' || !/^[A-Za-z0-9_-]{43}$/.test(t) || fromB64u(t).length !== TOKEN_BYTES || b64u(fromB64u(t)) !== t) throw new Error('invalid');
+    if (!u || /[@?#\\\r\n\t ]/.test(u)) throw new Error('invalid');
     const server = new URL(u);
-    if (server.username || server.password || server.search || server.hash) throw 0;
+    if (server.username || server.password || server.search || server.hash) throw new Error('invalid');
     const rawAuthority = u.match(/^[A-Za-z][A-Za-z0-9+.-]*:\/\/([^/?#]*)/)?.[1];
-    if (!rawAuthority || rawAuthority.toLowerCase() !== server.host.toLowerCase()) throw 0;
-    if (!(server.protocol === 'https:' || (server.protocol === 'http:' && ['localhost','127.0.0.1'].includes(server.hostname)))) throw 0;
-    if (!server.hostname) throw 0;
+    if (!rawAuthority || rawAuthority.toLowerCase() !== server.host.toLowerCase()) throw new Error('invalid');
+    if (!(server.protocol === 'https:' || (server.protocol === 'http:' && ['localhost','127.0.0.1'].includes(server.hostname)))) throw new Error('invalid');
+    if (!server.hostname) throw new Error('invalid');
     return { v: 1, u: baseAddress(server), t };
   } catch { return fail('bad-document', 'invalid pairing link'); }
 }
@@ -114,7 +114,7 @@ async function validateBundle(value: unknown): Promise<void> {
   if (!isId16(obj.vid)) fail('bad-document','invalid vid');
   if (!isOvid(obj.ovid)) fail('bad-document','invalid ovid');
   if (!isId16(obj.deviceId)) fail('bad-document','invalid deviceId');
-  if (obj.vaultName.length > 128 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(obj.vaultName)) fail('bad-document','invalid vaultName');
+  if (obj.vaultName.length > 128 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(obj.vaultName)) fail('bad-document','invalid vaultName');
   if (!exact(obj.couch,['url','db','user','password']) || Object.values(obj.couch).some((v) => typeof v !== 'string')) fail('bad-document','invalid couch fields');
   if (!obj.couch.db || !obj.couch.user || !obj.couch.password) fail('bad-document','empty couch field');
   const couchUrl = new URL(obj.couch.url);

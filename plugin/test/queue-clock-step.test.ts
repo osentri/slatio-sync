@@ -9,7 +9,7 @@ describe('change queue timer that fires before its due time', () => {
     const sent: unknown[] = [];
     const queue = new ChangeQueue({
       handler: async change => { sent.push(change); return { status: 'pushed' }; },
-      timers: { set: (fn: () => void, delay: number) => { timers.push({ fn, delay }); return timers.length as unknown as ReturnType<typeof setTimeout>; }, clear: () => undefined, now: () => now },
+      timers: { set: (fn: () => void, delay: number) => { timers.push({ fn, delay }); return timers.length as unknown as number; }, clear: () => undefined, now: () => now },
     });
     queue.notify({ kind: 'modify', path: 'n.md' });
     await queue.flush();

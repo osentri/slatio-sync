@@ -30,10 +30,17 @@ Your devices and the Slatio server hold the keys. The CouchDB host, its disks an
 ## Network use and privacy
 
 - The plugin sends network requests only to two places, and both come from your Slatio server, not from the plugin: the Slatio server you pair it with (the address in your pairing link), and the CouchDB database address that server gives your device when you pair. It contacts no other host.
-- It uses Obsidian's `requestUrl` for all requests. The "Network self-test" command also tests the browser fetch path, against the same server.
+- It uses Obsidian's `requestUrl` for all sync and pairing requests. The "Network self-test" command also tests the browser `window.fetch` path (the only use of `window.fetch`), against the same server.
 - It sends no telemetry, analytics, ads or crash reports. Plugin logs stay in the plugin folder on your device and leave it only if you copy them yourself.
 - Your notes leave the device only to sync with your Slatio server. The plugin reads and writes files inside your vault, and its own folder under `.obsidian/plugins`.
 - The plugin is free to install. A Slatio account is required to use it.
+
+## Privacy, price and server
+
+- [PRIVACY.md](PRIVACY.md) lists what leaves your device, what is stored locally, and what is not collected.
+- Slatio Sync is free and will stay free. It works with the free Slatio Server Community edition. A commercial server edition also exists and its source is not published.
+- Using the plugin requires a Slatio server and a Slatio account on that server.
+- The Slatio server source is not published yet.
 
 ## Documentation
 

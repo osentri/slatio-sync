@@ -13,6 +13,7 @@ globalThis.window = {
 } as unknown as Window & typeof globalThis;
 const fakeDocument = { hidden: false };
 globalThis.document = fakeDocument as unknown as Document;
+Object.assign(globalThis, { activeDocument: globalThis.document });
 
 const pullResult = (status: string, extra: Record<string, unknown> = {}) => ({
   status, written: 0, trashed: 0, pendingDeletes: [], localChanged: [], moved: [], skippedLarge: 0, retry: [], damaged: [], collisions: [], ...extra,
