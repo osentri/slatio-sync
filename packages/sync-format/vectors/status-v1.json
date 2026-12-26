@@ -1,0 +1,96 @@
+{
+  "format": "slatio-sync/status-v1",
+  "note": "Generated from fixed test-only keys (generator kept in the private source repository). Nonces are fixed; the notice and marker signatures are random and are verified, not compared.",
+  "inputs": {
+    "vid": "on327sw5vawxu2l5if2tslur4m",
+    "kid": "v1",
+    "vaultKey": "nDBv92vvy2wXqOj4ped1NbhC_8htdtrQwAUZn5sWzEM",
+    "authority": {
+      "publicRaw": "BDpMQakdODqpOzWAU2Rnatq4eKJRvg3g8dRqMbbR4paBz6hvvC3gW5QEYr3d4oBXL4RnXTeKXMzhvjRmpxI5eAQ"
+    },
+    "devices": {
+      "dev1": "yrugc3pkbpniu2sow2mfguzxgi",
+      "dev2": "yirzatomtansckld3qnncnbnxu"
+    },
+    "now": 1795694400000
+  },
+  "subkey": {
+    "id": "st:yrugc3pkbpniu2sow2mfguzxgi",
+    "info": "ABBzbGF0aW8gc3RhdHVzIHYxAB1zdDp5cnVnYzNwa2Jwbml1MnNvdzJtZmd1enhnaQ",
+    "key": "3PRpsuX7skCxG3aIOa_JGCTEPNdTiVS-x5lSHJQ059I"
+  },
+  "marker": {
+    "doc": {
+      "_id": "sm:slatio",
+      "t": "sm",
+      "v": 1,
+      "body": {
+        "managed": true,
+        "minWriteSeconds": 300,
+        "latestPlugin": "0.5.0",
+        "minPlugin": "0.4.0",
+        "issuedAt": "2026-11-26T08:00:00Z"
+      },
+      "sig": "sZ5okqBn9hsOf19ytbNe5fk8awDocuY7SaJtFz4gsY55vm6T5N89IAIvojeee55Hn_D7FdoHhy_ICULkmHMRtw"
+    },
+    "bodyJcs": "{\"issuedAt\":\"2026-11-26T08:00:00Z\",\"latestPlugin\":\"0.5.0\",\"managed\":true,\"minPlugin\":\"0.4.0\",\"minWriteSeconds\":300}"
+  },
+  "status": {
+    "nonce": "Qt98ZWzNmw9ceBMd",
+    "plaintextJcs": "{\"ack\":[\"p5a63mzqjpe4vannjmdrk3ret4\"],\"at\":\"2026-11-26T09:14:00Z\",\"brakeFiles\":2,\"checkpointGen\":118,\"client\":\"obsidian-plugin\",\"conflicts\":0,\"dev\":\"yrugc3pkbpniu2sow2mfguzxgi\",\"lastPullAt\":\"2026-11-26T09:10:00Z\",\"lastPushAt\":null,\"log\":[{\"at\":\"2026-11-26T09:14:00Z\",\"reason\":\"brake\",\"state\":\"attn\"}],\"pending\":0,\"platform\":\"ios\",\"plugin\":\"0.5.0\",\"reason\":\"brake\",\"seq\":412,\"skippedLarge\":0,\"state\":\"attn\",\"v\":1}",
+    "aad": "AA5zbGF0aW8tc3luYy92MQAdc3Q6eXJ1Z2MzcGticG5pdTJzb3cybWZndXp4Z2kAAnN0AAExAAJ2MQ",
+    "doc": {
+      "_id": "st:yrugc3pkbpniu2sow2mfguzxgi",
+      "t": "st",
+      "v": 1,
+      "kid": "v1",
+      "n": "Qt98ZWzNmw9ceBMd",
+      "ct": "9Ay-vyr8cJ5BYBJ2YpaQt3cIX9Cp_sbD3Wzb7d8Vr4jyIAIh7GGKN6JD96QiLUceiHF51laBzAkPRwM75wJNFReL5H0ek-AM0LYYMtNr_6GzgI2y4dX077v8wWT17fN8FSmtw7YLSWDqifFVwjArRuUW1bkp_49P46WhuGRP1R1KPinImr2Ug9Qr6UM6U2DiRO4_Fp8880yyn3r11JLyp-qSpM_V9_ELIDfsjENRipvsTRK5LmIfcPVx25935e1X_yFua110vPDtwqZgSo-QEUVEvQmsAx6Nqf--Ds1iWSt1tW1rMHFD2Ot6VBwGktMnT0a5pb0iGiNXEmgBbBzPvon3SpoxzzuoiryxmhehMRVUdYPAzZvFW9JPPRZvArtSUvSmrdEmsMTfSH9wobPHb6IjL1tG_D7kWDWy35lxfZ3krpi02HuqG7MX8vVTkv89U1ViD4GJD84zkKio2yy5Us477VzY2AQlMqSAEAwolbj3BCNp2KVBMjPBUHXTqdTY45RqQWvXJhRsJK0pR0PUuxe09DEaCDJXkHqFDvjKR829UP9FfOePFqjajnk"
+    }
+  },
+  "notices": {
+    "nonce": "Idw7LKc-2AtTNxIX",
+    "plaintextJcs": "{\"messages\":[{\"createdAt\":\"2026-11-26T08:00:00Z\",\"expiresAt\":\"2026-12-26T08:00:00Z\",\"id\":\"zch6ghca5gaznm6v2ciutcbg5i\",\"params\":{\"version\":\"0.5.0\"},\"type\":\"update_available\"},{\"createdAt\":\"2026-11-26T08:00:00Z\",\"expiresAt\":\"2026-12-02T00:00:00Z\",\"id\":\"p6xofwiphbiyyapqurnh4auid4\",\"params\":{\"from\":\"2026-12-01T00:00:00Z\",\"until\":\"2026-12-01T02:00:00Z\"},\"type\":\"maintenance\"},{\"createdAt\":\"2026-11-26T08:00:00Z\",\"expiresAt\":\"2026-12-26T08:00:00Z\",\"id\":\"p5a63mzqjpe4vannjmdrk3ret4\",\"params\":{\"code\":\"no-such-code\"},\"type\":\"action_needed\"},{\"createdAt\":\"2026-11-26T08:00:00Z\",\"expiresAt\":\"2026-12-26T08:00:00Z\",\"id\":\"amb66mjwkhvjgn4hodgsqzyaue\",\"params\":{\"anything\":true},\"type\":\"future_type\"},{\"createdAt\":\"2026-10-01T00:00:00Z\",\"expiresAt\":\"2026-11-01T00:00:00Z\",\"id\":\"anqoy5t7tim5am4ih7gcfzekni\",\"params\":{\"version\":\"0.4.9\"},\"type\":\"update_available\"}],\"v\":1}",
+    "signedInputLabel": "c2xhdGlvIHN0YXR1cyB2MQ",
+    "doc": {
+      "_id": "sn:all",
+      "t": "sn",
+      "v": 1,
+      "kid": "v1",
+      "n": "Idw7LKc-2AtTNxIX",
+      "ct": "ZU_Gn6n5KHA3t84mnPCq65lQ5xDJ2CKf-tKyEgAKhAZr88e705Oz3PvVp1eogOj1Wr5Ew0xPs0RIISUuil_jiIdVWw_mAP42Z_TEKGiKOFfsFQ6mTBCNJuOgLSJaUHUpQEje7Q4tm09d-CDc9m1cl4zF5JL2hnv03YfaysIzSgjJUoe4Npz4tNLqMuzp5C75K_DlbJppVQWXB9N9D5a1Sneal9yZIOs9svjdbvltW8dM0hfKT10tit3suK9naT4YMVzitb1akqc9nMN9JR16CMo33Sv0DMUyTUkJ8ebvTkL9_oJOcBPd3y88TIEJNIp0HagPBaP4GtOS_oZ5tvGhA_rUyqDORe78iuDt9J3HRW2oWGAK1pGhL4NGTL3Na6ULJQlPEyaG5b_sEuI3Ta8Onp1NUlbncIeJTqOwJp5GcKdi30ReYfaxjVUEn19MXaWxqzKNolZvC7cGNADerooWJvFLHzNrXqinMd5fRxH3dWCQA3oWAxXQ2IPYDeSyuR5ClrcGQ_neDwDUh-DmApt9vM3kVVw3oUeAcuxaH5afJIkpmXe5pGtBELbHdK-e4j1bv2X6s1sUeAGwwRqhGK-Ef86BE4oJV_iroh8cOderOnXmU6LvavQ7YqOw83KLOMCyEq_w5TrD4YsFnUvzADboFb3C9hor-uQZnAuSCAs_lJpiOYXaV1dE5Nrkc_p5R76dfxkDegZq4BgaqYS7jqpgGFLxphxKrYAVl9NEdq7FN1sW10lcZklO-N_5sZRHjeqEAoqzkjr2GyhH6dt6f13Pp4SBcgrDU5A_ped_lP4prfeix0myPe5MNUeCjFOKoOxbqFRkpvNO45GzYjQnvjutL_ev2zmN-wf1cqfmp8GgJ3MarSvAy3XLe7UNiM8VtHqBHywD83VFOdjNm3Qooe-OqqFALluYxwIb_Q1mJL7ZoClO5nvMncf-avHRDaBi1Z1DgBx6bjBuJmzlr3TZcr_Idjh2V5Gh6Viq_pP5ZPXhkIdH46sAxpa4HNuFMDjTYyUszTWFGNxGPVhNggcqKWkxj0B061WXrK8F_rsBOQPCv71ZIVOUVi1iFFKfw5Yh3sGZ-Fh9ayYECQQKxq_VcE5HrCcIyGCYMhUB7KkMGVuvUubE4D0U1HFX23VhYxbzOdXWhmIQWzdDQLaB",
+      "sig": "PoEyWR4dcasUT8bNlhtkyrDm3cvbP3ikA2fdKm7HD_kHwb8hEI5nu6uxzZYX2RiiKockjZjrIjQ7EXGJTu_C6w"
+    },
+    "shownIds": [
+      "zch6ghca5gaznm6v2ciutcbg5i",
+      "p6xofwiphbiyyapqurnh4auid4"
+    ]
+  },
+  "negatives": {
+    "tamperedStatus": {
+      "_id": "st:yrugc3pkbpniu2sow2mfguzxgi",
+      "t": "st",
+      "v": 1,
+      "kid": "v1",
+      "n": "Qt98ZWzNmw9ceBMd",
+      "ct": "AAy-vyr8cJ5BYBJ2YpaQt3cIX9Cp_sbD3Wzb7d8Vr4jyIAIh7GGKN6JD96QiLUceiHF51laBzAkPRwM75wJNFReL5H0ek-AM0LYYMtNr_6GzgI2y4dX077v8wWT17fN8FSmtw7YLSWDqifFVwjArRuUW1bkp_49P46WhuGRP1R1KPinImr2Ug9Qr6UM6U2DiRO4_Fp8880yyn3r11JLyp-qSpM_V9_ELIDfsjENRipvsTRK5LmIfcPVx25935e1X_yFua110vPDtwqZgSo-QEUVEvQmsAx6Nqf--Ds1iWSt1tW1rMHFD2Ot6VBwGktMnT0a5pb0iGiNXEmgBbBzPvon3SpoxzzuoiryxmhehMRVUdYPAzZvFW9JPPRZvArtSUvSmrdEmsMTfSH9wobPHb6IjL1tG_D7kWDWy35lxfZ3krpi02HuqG7MX8vVTkv89U1ViD4GJD84zkKio2yy5Us477VzY2AQlMqSAEAwolbj3BCNp2KVBMjPBUHXTqdTY45RqQWvXJhRsJK0pR0PUuxe09DEaCDJXkHqFDvjKR829UP9FfOePFqjajnk"
+    },
+    "movedStatus": {
+      "_id": "st:yirzatomtansckld3qnncnbnxu",
+      "t": "st",
+      "v": 1,
+      "kid": "v1",
+      "n": "Qt98ZWzNmw9ceBMd",
+      "ct": "9Ay-vyr8cJ5BYBJ2YpaQt3cIX9Cp_sbD3Wzb7d8Vr4jyIAIh7GGKN6JD96QiLUceiHF51laBzAkPRwM75wJNFReL5H0ek-AM0LYYMtNr_6GzgI2y4dX077v8wWT17fN8FSmtw7YLSWDqifFVwjArRuUW1bkp_49P46WhuGRP1R1KPinImr2Ug9Qr6UM6U2DiRO4_Fp8880yyn3r11JLyp-qSpM_V9_ELIDfsjENRipvsTRK5LmIfcPVx25935e1X_yFua110vPDtwqZgSo-QEUVEvQmsAx6Nqf--Ds1iWSt1tW1rMHFD2Ot6VBwGktMnT0a5pb0iGiNXEmgBbBzPvon3SpoxzzuoiryxmhehMRVUdYPAzZvFW9JPPRZvArtSUvSmrdEmsMTfSH9wobPHb6IjL1tG_D7kWDWy35lxfZ3krpi02HuqG7MX8vVTkv89U1ViD4GJD84zkKio2yy5Us477VzY2AQlMqSAEAwolbj3BCNp2KVBMjPBUHXTqdTY45RqQWvXJhRsJK0pR0PUuxe09DEaCDJXkHqFDvjKR829UP9FfOePFqjajnk"
+    },
+    "noticeBadSig": {
+      "_id": "sn:all",
+      "t": "sn",
+      "v": 1,
+      "kid": "v1",
+      "n": "Idw7LKc-2AtTNxIX",
+      "ct": "ZU_Gn6n5KHA3t84mnPCq65lQ5xDJ2CKf-tKyEgAKhAZr88e705Oz3PvVp1eogOj1Wr5Ew0xPs0RIISUuil_jiIdVWw_mAP42Z_TEKGiKOFfsFQ6mTBCNJuOgLSJaUHUpQEje7Q4tm09d-CDc9m1cl4zF5JL2hnv03YfaysIzSgjJUoe4Npz4tNLqMuzp5C75K_DlbJppVQWXB9N9D5a1Sneal9yZIOs9svjdbvltW8dM0hfKT10tit3suK9naT4YMVzitb1akqc9nMN9JR16CMo33Sv0DMUyTUkJ8ebvTkL9_oJOcBPd3y88TIEJNIp0HagPBaP4GtOS_oZ5tvGhA_rUyqDORe78iuDt9J3HRW2oWGAK1pGhL4NGTL3Na6ULJQlPEyaG5b_sEuI3Ta8Onp1NUlbncIeJTqOwJp5GcKdi30ReYfaxjVUEn19MXaWxqzKNolZvC7cGNADerooWJvFLHzNrXqinMd5fRxH3dWCQA3oWAxXQ2IPYDeSyuR5ClrcGQ_neDwDUh-DmApt9vM3kVVw3oUeAcuxaH5afJIkpmXe5pGtBELbHdK-e4j1bv2X6s1sUeAGwwRqhGK-Ef86BE4oJV_iroh8cOderOnXmU6LvavQ7YqOw83KLOMCyEq_w5TrD4YsFnUvzADboFb3C9hor-uQZnAuSCAs_lJpiOYXaV1dE5Nrkc_p5R76dfxkDegZq4BgaqYS7jqpgGFLxphxKrYAVl9NEdq7FN1sW10lcZklO-N_5sZRHjeqEAoqzkjr2GyhH6dt6f13Pp4SBcgrDU5A_ped_lP4prfeix0myPe5MNUeCjFOKoOxbqFRkpvNO45GzYjQnvjutL_ev2zmN-wf1cqfmp8GgJ3MarSvAy3XLe7UNiM8VtHqBHywD83VFOdjNm3Qooe-OqqFALluYxwIb_Q1mJL7ZoClO5nvMncf-avHRDaBi1Z1DgBx6bjBuJmzlr3TZcr_Idjh2V5Gh6Viq_pP5ZPXhkIdH46sAxpa4HNuFMDjTYyUszTWFGNxGPVhNggcqKWkxj0B061WXrK8F_rsBOQPCv71ZIVOUVi1iFFKfw5Yh3sGZ-Fh9ayYECQQKxq_VcE5HrCcIyGCYMhUB7KkMGVuvUubE4D0U1HFX23VhYxbzOdXWhmIQWzdDQLaB",
+      "sig": "sZ5okqBn9hsOf19ytbNe5fk8awDocuY7SaJtFz4gsY55vm6T5N89IAIvojeee55Hn_D7FdoHhy_ICULkmHMRtw"
+    }
+  }
+}

@@ -1,0 +1,116 @@
+// Slatio Sync format v1. Specification: ../../../docs/FORMAT.md
+export const FORMAT_VERSION = 1;
+
+export { FormatError, type FormatErrorCode } from './errors.js';
+export { b32, b64u, fromB32, fromB64u, isId16, jcs, lp, utf8 } from './encoding.js';
+export {
+  type KeySet,
+  authorityFingerprint,
+  deriveKeySet,
+  deriveSubkeyBytes,
+  exportAuthorityPrivate,
+  exportPublicRaw,
+  formatRecoveryKey,
+  generateAuthorityKey,
+  generateDeviceKey,
+  importAuthorityPrivate,
+  importAuthorityPublic,
+  isKid,
+  newRecoveryKey,
+  newVaultId,
+  newVaultKey,
+  parseRecoveryKey,
+} from './keys.js';
+export { type Doc } from './envelope.js';
+export {
+  type FileRecord,
+  type SeenGeneration,
+  MAX_G_JUMP,
+  REPAIR_G_STEP,
+  acceptGeneration,
+  plausibleG,
+  checkPath,
+  contentHash,
+  ctDigest,
+  fileDocId,
+  openFileRecord,
+  sealFileRecord,
+} from './records.js';
+export { CHUNKING_ID, type SealedChunk, chunkId, cutPoints, openChunk, sealChunk, sealFileChunks } from './chunks.js';
+export {
+  ALG_DEVICE,
+  ALG_RECOVERY,
+  deviceRecipient,
+  keyWrapId,
+  keyWrapRecipient,
+  unwrapAsDevice,
+  unwrapRecovery,
+  wrapForDevice,
+  wrapForRecovery,
+} from './keywrap.js';
+export {
+  CHECKPOINT_ID,
+  HEADER_ID,
+  type CheckpointBody,
+  type LegacyCheckpointBody,
+  type VerifiedCheckpoint,
+  type HeaderBody,
+  type KeyState,
+  type SeenSigned,
+  activeKid,
+  assertRecordKeyAcceptable,
+  keyStateFor,
+  signCheckpoint,
+  signHeader,
+  verifyCheckpoint,
+  verifyHeader,
+} from './signed.js';
+export { type DocKind, docKind } from './documents.js';
+export {
+  ACTION_NEEDED_CODES,
+  MARKER_ID,
+  MAX_DOC,
+  MAX_PLAINTEXT,
+  NOTICE_TYPES,
+  SECURITY_CODES,
+  STATUS_LABEL,
+  STATUS_REASONS,
+  STATUS_STATES,
+  type DeviceStatus,
+  type MarkerBody,
+  type Notice,
+  type NoticeType,
+  type StatusReason,
+  type StatusState,
+  checkStatus,
+  openNotices,
+  openStatus,
+  parseNotices,
+  sealNotices,
+  sealStatus,
+  signMarker,
+  verifyMarker,
+} from './status.js';
+export {
+  BUCKETS,
+  MAX_PART_ENTRIES,
+  type BuiltParts,
+  type LocalRecord,
+  type PartEntry,
+  type PreviousCheckpoint,
+  bucketOf,
+  buildCheckpointParts,
+  checkCoverage,
+  verifyParts,
+  type VerifiedParts,
+  decodePartPlaintext,
+  encodePartPlaintext,
+  entryDigest,
+  listedInCheckpoint,
+  openPart,
+  partIdOf,
+  sealPart,
+  sortEntries,
+} from './checkpoint.js';
+
+export { type PairLink, type PairBundle, type PairFloor, parsePairLink, buildPairLink, type PairClaimInfo, pairCommit, pairContext, pairSecrets, formatCode, authProof, verifyProof, sealBundle, openBundle, newOvid, isOvid } from './pairing.js';

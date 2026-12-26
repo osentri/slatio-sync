@@ -1,0 +1,22 @@
+{
+  "name": "@slatio/sync-format",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "clean": "rm -rf dist",
+    "vectors": "npm run build && node dist/scripts/gen-vectors.js",
+    "vectors-1-1": "npm run build && node dist/scripts/gen-vectors-1-1.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "slatio-sync",
+  "private": true,
+  "description": "Slatio Sync Obsidian plugin. Root package for the release build and lint; tests live in plugin/.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "cd plugin && node build.mjs",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "obsidian": "^1.11.4",
+    "typescript": "^5.6.0"
+  }
+}

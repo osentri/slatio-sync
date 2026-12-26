@@ -1,0 +1,340 @@
+/* Slatio Sync status chip and ribbon. Font, text, surface and border come from Obsidian variables; only the status glyph colors are Slatio's. Values match src/ui/tokens.json (status-colors test). */
+.theme-light {
+  --slatio-ok-glyph: #176B38;
+  --slatio-work-glyph: #3B5BDB;
+  --slatio-warn-glyph: #B36B00;
+  --slatio-err-glyph: #A12622;
+  --slatio-off-glyph: #7A808C;
+  --slatio-code: #3B5BDB;
+}
+.theme-dark {
+  --slatio-ok-glyph: #8BD89F;
+  --slatio-work-glyph: #748FFC;
+  --slatio-warn-glyph: #FFB84D;
+  --slatio-err-glyph: #FF9B93;
+  --slatio-off-glyph: #6B7280;
+  --slatio-code: #748FFC;
+}
+@media (prefers-contrast: more) {
+  .theme-light {
+    --slatio-ok-glyph: #176B38;
+    --slatio-work-glyph: #3B5BDB;
+    --slatio-warn-glyph: #A16000;
+    --slatio-err-glyph: #A12622;
+    --slatio-off-glyph: #696F79;
+    --slatio-code: #2F48AE;
+  }
+  .theme-dark {
+    --slatio-ok-glyph: #8BD89F;
+    --slatio-work-glyph: #748FFC;
+    --slatio-warn-glyph: #FFB84D;
+    --slatio-err-glyph: #FF9B93;
+    --slatio-off-glyph: #7F8591;
+    --slatio-code: #A6B8FD;
+  }
+}
+
+/* Desktop chip: glyph (14 px) plus the word. The invisible ::before widens the hit region to 44 px tall without changing layout. */
+.slatio-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  font-family: var(--font-interface);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.slatio-chip::before {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+.slatio-glyph svg {
+  width: 14px;
+  height: 14px;
+}
+.slatio-chip[data-role="ok"] .slatio-glyph { color: var(--slatio-ok-glyph); }
+.slatio-chip[data-role="work"] .slatio-glyph { color: var(--slatio-work-glyph); }
+.slatio-chip[data-role="warn"] .slatio-glyph { color: var(--slatio-warn-glyph); }
+.slatio-chip[data-role="err"] .slatio-glyph { color: var(--slatio-err-glyph); }
+.slatio-chip[data-role="off"] .slatio-glyph { color: var(--slatio-off-glyph); }
+
+/* Ribbon: Obsidian draws the icon and hit area; the state dot is a 10 px ::after with a surface border. */
+.slatio-ribbon {
+  position: relative;
+}
+.slatio-ribbon::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--background-secondary);
+  box-sizing: content-box;
+}
+.slatio-ribbon[data-dot="false"]::after { display: none; }
+.slatio-ribbon[data-role="ok"]::after { background: var(--slatio-ok-glyph); }
+.slatio-ribbon[data-role="work"]::after { background: var(--slatio-work-glyph); }
+.slatio-ribbon[data-role="warn"]::after { background: var(--slatio-warn-glyph); }
+.slatio-ribbon[data-role="err"]::after { background: var(--slatio-err-glyph); }
+.slatio-ribbon[data-role="off"]::after { background: var(--slatio-off-glyph); }
+
+/* Spin only while real work runs, and never under reduced motion. */
+@keyframes slatio-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slatio-chip[data-spin="true"] .slatio-glyph svg,
+  .slatio-ribbon[data-spin="true"] svg,
+  .slatio-badge[data-spin="true"] .slatio-glyph svg {
+    animation: slatio-spin 1.2s linear infinite;
+  }
+}
+
+/* Sync panel. Modal on desktop; .slatio-sheet makes it a bottom sheet on phone. Colors come from Obsidian variables, glyphs from the status tokens. */
+.slatio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-interface);
+  color: var(--text-normal);
+}
+.slatio-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slatio-panel-head h2 {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.slatio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.slatio-badge .slatio-glyph svg {
+  width: 14px;
+  height: 14px;
+}
+.slatio-badge[data-role="ok"] .slatio-glyph { color: var(--slatio-ok-glyph); }
+.slatio-badge[data-role="work"] .slatio-glyph { color: var(--slatio-work-glyph); }
+.slatio-badge[data-role="warn"] .slatio-glyph { color: var(--slatio-warn-glyph); }
+.slatio-badge[data-role="err"] .slatio-glyph { color: var(--slatio-err-glyph); }
+.slatio-badge[data-role="off"] .slatio-glyph { color: var(--slatio-off-glyph); }
+.slatio-status-title {
+  font-weight: 600;
+}
+.slatio-status-detail,
+.slatio-muted {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.slatio-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.slatio-count {
+  font-weight: 500;
+}
+.slatio-brake-count .slatio-count {
+  font-size: 20px;
+  font-weight: 700;
+}
+.slatio-plain {
+  background: transparent;
+  box-shadow: none;
+}
+.slatio-close {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+.slatio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.slatio-row + .slatio-row {
+  margin-top: 4px;
+}
+.slatio-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.slatio-path {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+.slatio-need {
+  background: color-mix(in srgb, var(--slatio-warn-glyph) 16%, transparent);
+}
+.slatio-need-stop {
+  background: color-mix(in srgb, var(--slatio-err-glyph) 16%, transparent);
+}
+.slatio-btn {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+}
+.slatio-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.slatio-footer .slatio-btn:last-child {
+  margin-left: auto;
+}
+.slatio-brake-footer {
+  justify-content: flex-end;
+}
+.slatio-brake-footer .slatio-btn:last-child {
+  margin-left: 0;
+}
+.slatio-details {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  margin: 0;
+  font-size: var(--font-ui-small);
+}
+.slatio-details dt,
+.slatio-details dd {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.slatio-details dt {
+  color: var(--text-muted);
+}
+.slatio-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Bottom sheet on phone: full width, top corners 16 px, clear of the home indicator, 44 px hit targets. */
+.slatio-sheet {
+  top: auto !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-radius: 16px 16px 0 0 !important;
+  padding-bottom: env(safe-area-inset-bottom) !important;
+}
+.slatio-sheet .slatio-btn {
+  min-height: 44px;
+}
+.slatio-sheet .slatio-row {
+  min-height: 44px;
+}
+.slatio-sheet button {
+  min-height: 44px;
+}
+
+/* Pairing dialogs (steps 2 to 5). The code is the brand accent; warning, success and failure use the status glyphs only. */
+.slatio-code {
+  color: var(--slatio-code);
+  font-family: var(--font-monospace);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  margin: 16px 0;
+}
+.slatio-warn-row,
+.slatio-outcome {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+}
+.slatio-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+.slatio-warn-icon { color: var(--slatio-warn-glyph); }
+.slatio-outcome-icon { flex-shrink: 0; }
+.slatio-outcome[data-tone="ok"] .slatio-outcome-icon { color: var(--slatio-ok-glyph); }
+.slatio-outcome[data-tone="err"] .slatio-outcome-icon { color: var(--slatio-err-glyph); }
+.slatio-warn-icon svg,
+.slatio-outcome-icon svg,
+.slatio-status-icon svg { width: 20px; height: 20px; }
+.slatio-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Large-change dialog. Three equal count cells on one row; the list stays collapsed until asked for. */
+.slatio-brake-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.slatio-brake-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.slatio-brake-toggle {
+  padding: 0;
+  color: var(--text-accent);
+}
+.slatio-brake-list .slatio-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+
+/* Settings tab: the heading row holds the title and the status badge. */
+.slatio-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slatio-pair-btn {
+  min-height: 44px;
+  min-width: 64px;
+}
