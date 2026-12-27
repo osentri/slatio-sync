@@ -22,6 +22,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - uses: actions/attest-build-provenance@v2
+        if: ${{ !github.event.repository.private }}
         with:
           subject-path: |
             main.js
