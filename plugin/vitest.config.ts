@@ -7,6 +7,6 @@ export default defineConfig({
   resolve: { alias: { obsidian: fileURLToPath(new URL('./test-support/obsidian-stub.ts', import.meta.url)) } },
   test: {
     include: ['test/**/*.test.ts'],
-    setupFiles: [fileURLToPath(new URL('./test-support/window-global.ts', import.meta.url))],
+    setupFiles: [fileURLToPath(new URL('./test/window-global.ts', import.meta.url))],
   },
 });

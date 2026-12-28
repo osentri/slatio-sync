@@ -2,6 +2,12 @@
 
 Version scheme (decided 2026-12-09): everything before the first release is 0.0.N, and the first release will be 0.1.0. Releases before that date were relabelled 0.Y.Z -> 0.0.(10*Y+Z), so 0.8.3 is now 0.0.83 and 0.1.0 is now 0.0.10. Dates and contents are unchanged. Git tags were relabelled the same way. An install that reports an old number (for example 0.8.3) compares higher than 0.0.83 in semver tools such as BRAT; reinstall it by hand.
 
+## v0.1.2 - 2026-12-28
+
+### Fixed
+
+- Moved a test-only helper to clear a directory warning; no change to the plugin.
+
 ## v0.1.1 - 2026-12-28
 
 ### Changed
