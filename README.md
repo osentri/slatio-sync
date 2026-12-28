@@ -35,6 +35,11 @@ Your devices and the Slatio server hold the keys. The CouchDB host, its disks an
 - Your notes leave the device only to sync with your Slatio server. The plugin reads and writes files inside your vault, and its own folder under `.obsidian/plugins`.
 - The plugin is free to install. A Slatio account is required to use it.
 
+### Access to your vault and clipboard
+
+- The plugin lists every file in your vault, because it syncs the vault's files. It also counts your notes during pairing. It has no file exclusions.
+- It writes to the clipboard only when you press a copy button in settings or in the pairing error dialog. It never reads the clipboard.
+
 ## Privacy, price and server
 
 - [PRIVACY.md](PRIVACY.md) lists what leaves your device, what is stored locally, and what is not collected.
