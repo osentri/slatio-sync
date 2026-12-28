@@ -2,6 +2,7 @@
 // Apply stores pendingRename; the next sync sends it. The newest `at` wins: Slatio answers 409 with its newer name.
 import { basicAuth } from './couch.js';
 import type { Transport } from './transport.js';
+import { isRecord } from './is-record.js';
 
 export const NAME_MAX = 64;
 export type PendingRename = { name: string; at: number };
@@ -45,10 +46,12 @@ export function renameBase(pairingHost: string): string | null {
 }
 
 /** A server name is adopted only when it is a valid name; Slatio never sends an over-long one. */
-const adopt = (json: any): { name: string; nameAt: number } | null => {
-  if (typeof json?.name !== 'string' || !Number.isSafeInteger(json.nameAt) || json.nameAt < 0) return null;
-  const name = sanitizeDeviceName(json.name);
-  return nameProblem(name) ? null : { name, nameAt: json.nameAt };
+const adopt = (json: unknown): { name: string; nameAt: number } | null => {
+  if (!isRecord(json)) return null;
+  const { name: raw, nameAt } = json;
+  if (typeof raw !== 'string' || typeof nameAt !== 'number' || !Number.isSafeInteger(nameAt) || nameAt < 0) return null;
+  const name = sanitizeDeviceName(raw);
+  return nameProblem(name) ? null : { name, nameAt };
 };
 
 /** One sync step: send a pending name, then (when nothing is pending) adopt a newer name from Slatio. A network error or 401/429/5xx keeps the pending name. */

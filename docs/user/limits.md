@@ -6,7 +6,7 @@ Read this page before you pair a vault. It lists what Slatio Sync supports, what
 
 | Item | Limit |
 |---|---|
-| Obsidian version | 1.11.4 or later (`minAppVersion`) |
+| Obsidian version | 1.13.0 or later (`minAppVersion`) |
 | Desktop | Supported. The status bar item and the **Status location** setting are desktop only. |
 | iPhone | Supported. The plugin is not desktop only. The status channel writes only while Obsidian runs. |
 | iPad | Unverified. |
@@ -73,7 +73,7 @@ These are accepted risks in the current build. Check them before you rely on the
 - Removing a device stops its database access. Key rotation is not available yet, so keys the device already holds are not taken back.
 - Restoring a whole-Mac backup also restores device state. Pair the device again.
 - Storage eviction on iOS is not verified.
-- Obsidian needs local storage API version 1.8.7 or later for the plugin's storage. The plugin minimum is 1.11.4.
+- Obsidian needs local storage API version 1.8.7 or later for the plugin's storage. The plugin minimum is 1.13.0.
 
 ## Open items
 

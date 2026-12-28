@@ -42,8 +42,11 @@ export function guardPath(p: string): string {
   if (segments.some(segment => segment === '')) throw new PathError('empty-segment');
   if (segments.some(segment => segment === '.' || segment === '..')) throw new PathError('dot-segment');
   const firstSegment = segments[0]!.normalize('NFC').toLowerCase();
-  if (firstSegment === '.obsidian') throw new PathError('config-folder');
   if (firstSegment === '.trash') throw new PathError('trash-folder');
+  // The config folder name is configurable but always starts with a dot, and Obsidian never lists dot folders.
+  // Only a top-level iCloud placeholder (`.note.md.icloud`) may pass, so isReallyGone can check it.
+  const icloudPlaceholder = segments.length === 1 && /^\..+\.icloud$/.test(firstSegment);
+  if (firstSegment.startsWith('.') && !icloudPlaceholder) throw new PathError('config-folder');
   return p;
 }
 

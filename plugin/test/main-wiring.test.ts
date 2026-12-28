@@ -140,7 +140,7 @@ describe('main.ts poller and interval wiring', () => {
   it('onunload stops the poller', async () => {
     const plugin = makePlugin();
     plugin.startInterval();
-    await plugin.onunload();
+    plugin.onunload();
     expect(plugin.poller.stops).toBeGreaterThanOrEqual(1);
   });
 
@@ -244,7 +244,7 @@ describe('runtime replacement and unload', () => {
     const plugin = paired();
     let write!: () => void;
     const save = guardedSave(plugin, () => new Promise<{ paired: boolean }>(resolve => { write = () => resolve({ paired: true }); }));
-    await plugin.onunload();
+    await plugin.shutDown();
     write();
     await save;
     expect(plugin.stopped).toBe(true);

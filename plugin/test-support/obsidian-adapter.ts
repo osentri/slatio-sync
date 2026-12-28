@@ -63,11 +63,11 @@ export function fakeObsidianApp(adapter = new ObsidianAdapterFake()) {
 /** Fake of Obsidian's per-vault loadLocalStorage/saveLocalStorage (1.8.7+). Values round-trip as JSON, as in Obsidian. */
 export class LocalStorageFake {
   readonly entries = new Map<string, string>();
-  loadLocalStorage(key: string): unknown | null {
+  loadLocalStorage(key: string): unknown {
     const text = this.entries.get(key);
     return text === undefined ? null : JSON.parse(text);
   }
-  saveLocalStorage(key: string, data: unknown | null): void {
+  saveLocalStorage(key: string, data: unknown): void {
     if (data === null) this.entries.delete(key);
     else this.entries.set(key, JSON.stringify(data));
   }

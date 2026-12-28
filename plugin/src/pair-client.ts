@@ -1,11 +1,12 @@
 import { PAIR_REFUSED, redactPairingError } from './pair-glue.js';
+import { isRecord } from './is-record.js';
 import { authProof, b64u, exportPublicRaw, formatCode, fromB64u, generateDeviceKey, openBundle, pairCommit, pairContext, pairSecrets, parsePairLink } from '../../packages/sync-format/src/index.js';
 
 export interface PairClientDeps {
   link: string;
   deviceName: string;
   platform: 'macos' | 'ios' | 'other';
-  http: (req: { url: string; method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; json: any }>;
+  http: (req: { url: string; method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; json: unknown }>;
   confirmHost: (host: string) => Promise<boolean>;
   showCode: (formatted: string) => void;
   alreadyPaired: () => boolean;
@@ -32,11 +33,15 @@ export type PairResult = { ok: true; binding: 'assigned' | 'kept' } | { ok: fals
 const fail = (reason: PairFailure, detail?: string): PairResult => ({ ok: false, reason, ...(detail ? { detail } : {}) });
 /** Strips control, bidi and zero-width characters, keeps 64 characters: the Slatio side shows it as plain text. */
 const displayName = (text: string) => [...text.replace(/[\p{Cc}\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu, '')].slice(0, 64).join('').trim();
-function serverCode(json: any): string {
-  return typeof json?.error === 'string' && /^[a-z_]{1,40}$/.test(json.error) ? ` ${json.error}` : '';
+/** A server reply as a record when it is an object, else {}: reads of its fields stay typed and checked by the caller. */
+const asRecord = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {});
+function serverCode(json: unknown): string {
+  const { error } = asRecord(json);
+  return typeof error === 'string' && /^[a-z_]{1,40}$/.test(error) ? ` ${error}` : '';
 }
-function requestCause(json: any): string {
-  return typeof json?.cause === 'string' && /^[A-Za-z_$][\w$]{0,39}$/.test(json.cause) ? ` request failed (${json.cause}${typeof json.message === 'string' && json.message ? `: ${redactPairingError(json.message).slice(0, 120)}` : ''})` : '';
+function requestCause(json: unknown): string {
+  const { cause, message } = asRecord(json);
+  return typeof cause === 'string' && /^[A-Za-z_$][\w$]{0,39}$/.test(cause) ? ` request failed (${cause}${typeof message === 'string' && message ? `: ${redactPairingError(message).slice(0, 120)}` : ''})` : '';
 }
 
 class Forked extends Error {}
@@ -91,34 +96,36 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
     stage = 'commit';
     const commit = await pairCommit({ token, dpk, nd, ...info });
     stage = 'claim';
-    let claimed: { status: number; json: any };
+    let claimed: { status: number; json: unknown };
     try {
       claimed = await deadline(deps.http({ url: `${link.u}/sync/pair/claim`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pv: 2, t: link.t, c: b64u(commit), ...info }) }), deps.signal);
     } catch (error) { if (error instanceof Aborted) return fail('aborted'); return fail('network', 'claim: no response'); }
     // A server without protocol 2 refuses a claim without dpk as bad_request; nothing was revealed.
-    if (claimed.status === 400 && claimed.json?.error === 'bad_request') return fail('server_outdated');
+    const claimedBody = asRecord(claimed.json);
+    if (claimed.status === 400 && claimedBody.error === 'bad_request') return fail('server_outdated');
     if (claimed.status === 404) return fail('unavailable');
     if (claimed.status === 429) return fail('rate_limited');
-    if (claimed.status === 409 && claimed.json?.error === 'binding_mismatch') return fail('binding_mismatch');
+    if (claimed.status === 409 && claimedBody.error === 'binding_mismatch') return fail('binding_mismatch');
     if (claimed.status !== 200) return fail('network', claimed.status === 0 ? `claim: no response${requestCause(claimed.json)}` : `claim: HTTP ${claimed.status}${serverCode(claimed.json)}`);
-    if (claimed.json?.pv !== 2) return fail('server_outdated');
-    if (typeof claimed.json?.sid !== 'string' || typeof claimed.json?.spk !== 'string' || typeof claimed.json?.exp !== 'string') return fail('unavailable');
+    if (claimedBody.pv !== 2) return fail('server_outdated');
+    const { sid: sidText, spk: spkText, exp: expText } = claimedBody;
+    if (typeof sidText !== 'string' || typeof spkText !== 'string' || typeof expText !== 'string') return fail('unavailable');
     let sid: Uint8Array, spk: Uint8Array;
-    const exp = validUtcExpiry(claimed.json.exp);
+    const exp = validUtcExpiry(expText);
     if (exp === null || exp > deps.now() + 11 * 60_000 || exp <= deps.now()) return fail('unavailable');
     try {
-      sid = fromB64u(claimed.json.sid);
-      spk = fromB64u(claimed.json.spk);
-      if (sid.length !== 16 || b64u(sid) !== claimed.json.sid || spk.length !== 65 || spk[0] !== 4 || b64u(spk) !== claimed.json.spk) return fail('unavailable');
+      sid = fromB64u(sidText);
+      spk = fromB64u(spkText);
+      if (sid.length !== 16 || b64u(sid) !== sidText || spk.length !== 65 || spk[0] !== 4 || b64u(spk) !== spkText) return fail('unavailable');
     } catch { return fail('unavailable'); }
     stage = 'derive secrets';
     await crypto.subtle.importKey('raw', new Uint8Array(spk).buffer, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
     const keys = await pairSecrets({ ownPrivate: eph.privateKey, otherPublicRaw: spk, token, sid, dpk, spk, commit });
     const ctx = pairContext(sid, dpk, spk, commit);
     stage = 'reveal';
-    let revealed: { status: number; json: any };
+    let revealed: { status: number; json: unknown };
     try {
-      revealed = await deadline(deps.http({ url: `${link.u}/sync/pair/reveal`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: link.t, sid: claimed.json.sid, dpk: b64u(dpk), nd: b64u(nd) }) }), deps.signal);
+      revealed = await deadline(deps.http({ url: `${link.u}/sync/pair/reveal`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: link.t, sid: sidText, dpk: b64u(dpk), nd: b64u(nd) }) }), deps.signal);
     } catch (error) { if (error instanceof Aborted) return fail('aborted'); return fail('network', 'reveal: no response'); }
     if (revealed.status === 404) return fail('unavailable');
     if (revealed.status === 429) return fail('rate_limited');
@@ -126,15 +133,15 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
     if (revealed.status !== 204) return fail('network', revealed.status === 0 ? `reveal: no response${requestCause(revealed.json)}` : `reveal: HTTP ${revealed.status}${serverCode(revealed.json)}`);
     if (deps.signal?.aborted) return fail('aborted');
     deps.showCode(formatCode(keys.code));
-    let allowed: any, sawError = false, lastPollDetail: string | undefined, rateDelay = 2_000;
+    let allowed: Record<string, unknown> | undefined, sawError = false, lastPollDetail: string | undefined, rateDelay = 2_000;
     while (deps.now() < exp) {
       if (deps.signal?.aborted) return fail('aborted');
       let delay = 2_000;
       stage = 'poll';
       try {
         const proof = await authProof(keys.kAuth, 'result', sid);
-        let response: { status: number; json: any } | undefined;
-        try { response = await deadline(deps.http({ url: `${link.u}/sync/pair/result?sid=${encodeURIComponent(claimed.json.sid)}`, method: 'GET', headers: { Authorization: `Pair ${b64u(proof)}` } }), deps.signal); }
+        let response: { status: number; json: unknown } | undefined;
+        try { response = await deadline(deps.http({ url: `${link.u}/sync/pair/result?sid=${encodeURIComponent(sidText)}`, method: 'GET', headers: { Authorization: `Pair ${b64u(proof)}` } }), deps.signal); }
         catch (error) { if (error instanceof Aborted) return fail('aborted'); sawError = true; lastPollDetail = 'result poll: no response'; }
         if (response) {
         if (response.status === 404) return fail('unavailable');
@@ -144,9 +151,10 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
           sawError = false;
           lastPollDetail = undefined;
           rateDelay = 2_000;
-          if (response.json?.state === 'denied') return fail('denied');
-          if (response.json?.state === 'expired') return fail('expired');
-          if (response.json?.state === 'allowed') { allowed = response.json; break; }
+          const reply = asRecord(response.json);
+          if (reply.state === 'denied') return fail('denied');
+          if (reply.state === 'expired') return fail('expired');
+          if (reply.state === 'allowed') { allowed = reply; break; }
         }
         }
       } catch (error) {
@@ -161,7 +169,12 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
     if (!allowed) return sawError ? fail('network', lastPollDetail ?? 'result poll: no response until expiry') : fail('expired');
     stage = 'open bundle';
     let bundle;
-    try { bundle = await openBundle(keys.kSeal, ctx, allowed.n, allowed.ct); }
+    try {
+      // A non-text n or ct is refused here as a bad bundle, the same outcome as openBundle rejecting it.
+      const { n, ct } = allowed;
+      if (typeof n !== 'string' || typeof ct !== 'string') throw new Error('bundle envelope is not text');
+      bundle = await openBundle(keys.kSeal, ctx, n, ct);
+    }
     catch (error) { return fail('bundle_invalid', error instanceof Error && error.message.includes('unsupported bundle version') ? 'unsupported bundle version: update the plugin or the server' : undefined); }
     if (deps.signal?.aborted) return fail('aborted');
     // Defense in depth: the server checks this at claim. A device keeps its own binding, so nothing is stored on a mismatch.
@@ -198,7 +211,7 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
     }
     let ackError: string | undefined;
     try {
-      const ack = await deadline(deps.http({ url: `${link.u}/sync/pair/ack`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: claimed.json.sid, proof: b64u(await authProof(keys.kAuth, 'ack', sid)) }) }), deps.signal);
+      const ack = await deadline(deps.http({ url: `${link.u}/sync/pair/ack`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: sidText, proof: b64u(await authProof(keys.kAuth, 'ack', sid)) }) }), deps.signal);
       if (ack.status < 200 || ack.status >= 300) ackError = ack.status === 0 ? `ack: no response${requestCause(ack.json)}` : `ack: HTTP ${ack.status}${serverCode(ack.json)}`;
     } catch (error) { ackError = `ack: no response${error instanceof Error ? ` (${error.name})` : ''}`; }
     void ackError; // Ack is best effort; retain only its safe diagnostic locally.

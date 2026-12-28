@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type App, TextFileView, TFile } from 'obsidian';
 import { obsidianVaultIO } from '../src/obsidian-io.js';
+import { isReallyGone } from '../src/startup-scan.js';
 import { PathError } from '../src/vault-io.js';
 import { ObsidianAdapterFake } from '../test-support/obsidian-adapter.js';
 
@@ -41,6 +42,15 @@ function fakeApp() {
   };
   return { app: app as unknown as App, files, folders, calls };
 }
+
+describe('isReallyGone through obsidianVaultIO', () => {
+  it('treats a top-level file as present while its iCloud placeholder exists', async () => {
+    const { app, files } = fakeApp();
+    expect(await isReallyGone(obsidianVaultIO(app), 'two.md')).toBe(true);
+    files.set('.two.md.icloud', new Uint8Array());
+    expect(await isReallyGone(obsidianVaultIO(app), 'two.md')).toBe(false);
+  });
+});
 
 describe('obsidianVaultIO', () => {
   it.each(['../outside', '/absolute', '.obsidian/x', '.Obsidian/x'])('rejects %s before adapter access', async path => {

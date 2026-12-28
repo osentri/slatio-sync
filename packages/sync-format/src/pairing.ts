@@ -106,28 +106,42 @@ export function newOvid(): string { return b32(randomBytes(16)); }
 export function isOvid(s: unknown): s is string { return isId16(s); }
 
 async function validateBundle(value: unknown): Promise<void> {
-  const obj = value as Record<string, any>;
-  const exact = (o: any, fields: string[]) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length === fields.length && fields.every((k) => Object.hasOwn(o,k));
-  if (obj && typeof obj === 'object' && 'v' in obj && obj.v !== 2) fail('bad-document', 'unsupported bundle version: update the plugin or the server');
-  if (!exact(obj, ['v','vid','ovid','vaultName','authorityPublic','keys','activeKid','couch','deviceId','floor']) || obj.v !== 2) fail('bad-document','invalid pairing bundle fields or version');
-  for (const k of ['vid','ovid','vaultName','authorityPublic','activeKid','deviceId']) if (typeof obj[k] !== 'string') fail('bad-document', `${k} must be a string`);
-  if (!isId16(obj.vid)) fail('bad-document','invalid vid');
-  if (!isOvid(obj.ovid)) fail('bad-document','invalid ovid');
-  if (!isId16(obj.deviceId)) fail('bad-document','invalid deviceId');
-  if (obj.vaultName.length > 128 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(obj.vaultName)) fail('bad-document','invalid vaultName');
-  if (!exact(obj.couch,['url','db','user','password']) || Object.values(obj.couch).some((v) => typeof v !== 'string')) fail('bad-document','invalid couch fields');
-  if (!obj.couch.db || !obj.couch.user || !obj.couch.password) fail('bad-document','empty couch field');
-  const couchUrl = new URL(obj.couch.url);
+  const isRecord = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o);
+  const exact = (o: unknown, fields: string[]): o is Record<string, unknown> => {
+    if (!isRecord(o)) return false;
+    return Object.keys(o).length === fields.length && fields.every((k) => Object.hasOwn(o, k));
+  };
+  const text = (rec: Record<string, unknown>, k: string): string => {
+    const v = rec[k];
+    if (typeof v !== 'string') fail('bad-document', `${k} must be a string`);
+    return v;
+  };
+  if (typeof value === 'object' && value !== null && 'v' in value && value.v !== 2) fail('bad-document', 'unsupported bundle version: update the plugin or the server');
+  if (!exact(value, ['v','vid','ovid','vaultName','authorityPublic','keys','activeKid','couch','deviceId','floor']) || value.v !== 2) fail('bad-document','invalid pairing bundle fields or version');
+  const obj = value;
+  const vid = text(obj, 'vid'), ovid = text(obj, 'ovid'), vaultName = text(obj, 'vaultName'), authorityPublic = text(obj, 'authorityPublic'), activeKid = text(obj, 'activeKid'), deviceId = text(obj, 'deviceId');
+  if (!isId16(vid)) fail('bad-document','invalid vid');
+  if (!isOvid(ovid)) fail('bad-document','invalid ovid');
+  if (!isId16(deviceId)) fail('bad-document','invalid deviceId');
+  if (vaultName.length > 128 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(vaultName)) fail('bad-document','invalid vaultName');
+  const couch = obj.couch;
+  if (!exact(couch,['url','db','user','password']) || Object.values(couch).some((v) => typeof v !== 'string')) fail('bad-document','invalid couch fields');
+  const couchUrlText = text(couch, 'url'), couchDb = text(couch, 'db'), couchUser = text(couch, 'user'), couchPassword = text(couch, 'password');
+  if (!couchDb || !couchUser || !couchPassword) fail('bad-document','empty couch field');
+  const couchUrl = new URL(couchUrlText);
   if (couchUrl.username || couchUrl.password || !(couchUrl.protocol === 'https:' || (couchUrl.protocol === 'http:' && ['localhost','127.0.0.1'].includes(couchUrl.hostname)))) fail('bad-document','invalid couch URL');
-  if (!obj.keys || typeof obj.keys !== 'object' || Array.isArray(obj.keys) || !Object.keys(obj.keys).length) fail('bad-document','keys must be a non-empty object');
-  for (const [kid,key] of Object.entries(obj.keys)) if (!isKid(kid) || typeof key !== 'string' || fromB64u(key).length !== 32) fail('bad-document','invalid vault key');
-  if (!Object.hasOwn(obj.keys,obj.activeKid)) fail('bad-document','activeKid is not in keys');
-  const authority = fromB64u(obj.authorityPublic);
+  const keys = obj.keys;
+  if (!isRecord(keys) || !Object.keys(keys).length) fail('bad-document','keys must be a non-empty object');
+  for (const [kid,key] of Object.entries(keys)) if (!isKid(kid) || typeof key !== 'string' || fromB64u(key).length !== 32) fail('bad-document','invalid vault key');
+  if (!Object.hasOwn(keys,activeKid)) fail('bad-document','activeKid is not in keys');
+  const authority = fromB64u(authorityPublic);
   if (authority.length !== 65 || authority[0] !== 4) fail('bad-document','invalid authority public key');
   // Imported by both seal and open through shared validation.
   if (obj.floor !== null) {
-    const f=obj.floor;
-    if (!exact(f,['headerGen','checkpointGen','checkpointDigest','checkpointV']) || !Number.isSafeInteger(f.headerGen) || f.headerGen<1 || !Number.isSafeInteger(f.checkpointGen) || f.checkpointGen<1 || typeof f.checkpointDigest!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(f.checkpointDigest) || fromB64u(f.checkpointDigest).length !== 32 || ![1,2].includes(f.checkpointV)) fail('bad-document','invalid floor');
+    const f = obj.floor;
+    if (!exact(f,['headerGen','checkpointGen','checkpointDigest','checkpointV'])) fail('bad-document','invalid floor');
+    const { headerGen, checkpointGen, checkpointDigest, checkpointV } = f;
+    if (typeof headerGen !== 'number' || !Number.isSafeInteger(headerGen) || headerGen<1 || typeof checkpointGen !== 'number' || !Number.isSafeInteger(checkpointGen) || checkpointGen<1 || typeof checkpointDigest!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(checkpointDigest) || fromB64u(checkpointDigest).length !== 32 || (checkpointV !== 1 && checkpointV !== 2)) fail('bad-document','invalid floor');
   }
   // Ensure the encoded authority key is a valid P-256 point for both callers.
   await importAuthorityPublic(authority);

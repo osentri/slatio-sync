@@ -41,7 +41,17 @@ describe('styles.css status colors', () => {
     const preludes = bare.match(/[^{}]+(?=\{)/g) ?? [];
     const classes = preludes.flatMap(prelude => [...prelude.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(match => match[1]!));
     expect(classes.length).toBeGreaterThan(0);
-    for (const name of classes) expect(name.startsWith('slatio-') || name === 'theme-light' || name === 'theme-dark', name).toBe(true);
+    const HOST = ['is-phone', 'modal', 'setting-item'];
+    for (const prelude of preludes) {
+      for (const selector of prelude.split(',')) {
+        const names = [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(match => match[1]!);
+        const hasSlatio = names.some(name => name.startsWith('slatio-'));
+        for (const name of names) {
+          const allowed = name.startsWith('slatio-') || name === 'theme-light' || name === 'theme-dark' || (HOST.includes(name) && hasSlatio);
+          expect(allowed, `${name} in "${selector.trim()}"`).toBe(true);
+        }
+      }
+    }
   });
 
   it('animates the spin only under reduced-motion: no-preference', () => {

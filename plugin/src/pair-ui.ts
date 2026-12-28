@@ -5,6 +5,7 @@ import { createSecrets, hasAnyStoredKeys } from './secrets.js';
 import { canStoreDeviceIdentity, markersOf, obsidianAppId } from './device-store.js';
 import { claimStateScope, indexedDbFileStore, seenStore } from './file-store.js';
 import { armReplaceKeys, claimDevice, offerReplaceKeys, takeReplaceKeys } from './device-session.js';
+import type { App } from 'obsidian';
 import type { obsidianApi } from './obsidian-api.js';
 import type SlatioSyncPlugin from './main.js';
 import { isOvid, parsePairLink } from '../../packages/sync-format/src/index.js';
@@ -65,7 +66,7 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
   const { ButtonComponent, Modal, Platform, setIcon, ToggleComponent, requestUrl } = ob;
   // The success and failure dialogs (steps 4 and 5): an icon, a title, one line, and the buttons.
   class OutcomeModal extends Modal {
-    constructor(app: any, private icon: string, private tone: 'ok' | 'err', private heading: string, private body: string, private actions: { label: string; cta?: boolean; closes?: boolean; run?: () => void }[]) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
+    constructor(app: App, private icon: string, private tone: 'ok' | 'err', private heading: string, private body: string, private actions: { label: string; cta?: boolean; closes?: boolean; run?: () => void }[]) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
     onOpen(): void { this.titleEl.setText(this.heading); const row = this.contentEl.createDiv({ cls: 'slatio-outcome', attr: { 'data-tone': this.tone } }); setIcon(row.createSpan({ cls: 'slatio-outcome-icon' }), this.icon); row.createSpan({ text: this.body }); const acts = this.contentEl.createDiv({ cls: 'slatio-acts' }); for (const action of this.actions) { const button = new ButtonComponent(acts).setButtonText(action.label); if (action.cta) button.setCta(); button.onClick(() => { action.run?.(); if (action.closes !== false) this.close(); }); } }
   }
   // The dialog holds the failure with a copy of the redacted error; if it cannot open, the notice carries it.
@@ -77,7 +78,7 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
   try {
   const notify = (text: string) => plugin.notify(text);
   if (!link.trim()) { notify('Paste a pairing link first'); return; }
-  if (!canStoreDeviceIdentity(plugin.app)) { notify('Pairing needs Obsidian 1.11.4 or later on this device.'); return; }
+  if (!canStoreDeviceIdentity(plugin.app)) { notify('Pairing needs Obsidian 1.13.0 or later on this device.'); return; }
   let base: string;
   try { base = parsePairLink(link).u; } catch { notify(invalidPairLinkReason(link)); return; }
   plugin.lastPairingBase = base;
@@ -88,7 +89,7 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     private settled = false;
     // Set by the toggle only when it is offered; the pairing arms the override from it after Pair is confirmed.
     replace = false;
-    constructor(app: any, private host: string, private warning: string | null, private offerReplace: boolean) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
+    constructor(app: App, private host: string, private warning: string | null, private offerReplace: boolean) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
     onOpen(): void { this.titleEl.setText(`Pair this vault with ${this.host}?`); this.contentEl.createEl('p', { text: 'Slatio sends the vault keys to this device after you allow it in Slatio.' }); if (this.warning) { const row = this.contentEl.createDiv({ cls: 'slatio-warn-row' }); setIcon(row.createSpan({ cls: 'slatio-warn-icon' }), 'triangle-alert'); row.createSpan({ text: this.warning }); } if (this.offerReplace) { this.contentEl.createEl('p', { text: 'Replace the stored keys' }); new ToggleComponent(this.contentEl).setValue(false).onChange(value => { this.replace = value; }); this.contentEl.createEl('p', { text: 'Another folder on this device that uses this vault will stop working. Leave this off unless you know that is fine.' }); } const acts = this.contentEl.createDiv({ cls: 'slatio-acts' }); new ButtonComponent(acts).setButtonText('Cancel').onClick(() => this.finish(false)); new ButtonComponent(acts).setButtonText('Pair').setCta().onClick(() => this.finish(true)); }
     private finish(value: boolean): void { if (!this.settled) { this.settled = true; this.done(value); this.close(); } }
     onClose(): void { this.finish(false); }
@@ -97,11 +98,11 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     private cancel!: () => void;
     private settled = false;
     cancelled = new Promise<void>(resolve => { this.cancel = resolve; });
-    constructor(app: any) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
+    constructor(app: App) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
     show(code: string): void { this.open(); this.titleEl.setText('Allow this device in Slatio'); this.contentEl.createEl('p', { text: 'In Slatio open Home, find the waiting device, and type this code.' }); this.contentEl.createDiv({ cls: 'slatio-code', text: code, attr: { 'aria-label': `Pairing code ${[...code.replace(/\s/g, '')].join(' ')}` } }); const status = this.contentEl.createDiv({ cls: 'slatio-wait' }); setIcon(status.createSpan({ cls: 'slatio-status-icon' }), 'clock'); status.createSpan({ text: 'Waiting for you to confirm in Slatio' }); const acts = this.contentEl.createDiv({ cls: 'slatio-acts' }); new ButtonComponent(acts).setButtonText('Cancel').onClick(() => this.close()); }
     onClose(): void { if (!this.settled) { this.settled = true; this.cancel(); } }
   }
-  let codeModal: any;
+  let codeModal: CodeModal | undefined;
   const host = new URL(base).host;
   const notes = plugin.app.vault.getMarkdownFiles().length;
   const warning = mergeWarning(plugin.settings.ovid, notes);

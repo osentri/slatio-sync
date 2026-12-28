@@ -7,7 +7,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the current version and what changed.
 ## Requirements
 
 - A Slatio server and a Slatio account. The plugin does nothing on its own: it syncs your vault only with the Slatio server you pair it with. You pair a device from Slatio.
-- Obsidian 1.11.4 or later. Tested on macOS and iPhone. iPad, Windows and Linux: unverified. Android is expected to work but has not been tested yet. The plugin does not use Node.js or Electron APIs. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+- Obsidian 1.13.0 or later. Tested on macOS and iPhone. iPad, Windows and Linux: unverified. Android is expected to work but has not been tested yet. The plugin does not use Node.js or Electron APIs. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## Why
 

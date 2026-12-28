@@ -10,7 +10,7 @@ Slatio Sync keeps an Obsidian vault in sync with a Slatio server. This guide cov
 
 ## Before you start
 
-- You need an Obsidian version that is 1.11.4 or later.
+- You need an Obsidian version that is 1.13.0 or later.
 - You need a Slatio server account and access to its pairing page.
 - Use a test vault first. Do not pair your main vault until a test vault syncs.
 

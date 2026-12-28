@@ -199,7 +199,7 @@ describe('pairing UI flow', () => {
       expect(isOvid(plugin.settings.ovid)).toBe(true);
       expect(plugin.settings.ovid).toBe(fake.binding());
       expect(fake.claims[0]).not.toHaveProperty('ovid');
-      expect(fake.claims[0].ovname).toBe('Test vault');
+      expect(fake.claims[0]!.ovname).toBe('Test vault');
     });
 
     it('adopts the bound binding for an Obsidian vault without one', async () => {

@@ -142,7 +142,7 @@ export class FakeCouch implements Transport {
     if (!Array.isArray(keys)) return errorResponse(400, 'bad_request');
     // As CouchDB: bodies only with include_docs=true.
     const withDocs = new URL(req.url).searchParams.get('include_docs') === 'true';
-    const rows = keys.map(key => {
+    const rows = keys.map((key: unknown) => {
       if (typeof key !== 'string') return { key, error: 'not_found' };
       const doc = this.docs.get(key);
       return !doc || this.hidden.has(key) ? { key, error: 'not_found' } : { id: key, key, value: { rev: doc._rev }, ...(withDocs ? { doc: clone(doc) } : {}) };

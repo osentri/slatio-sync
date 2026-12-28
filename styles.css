@@ -241,16 +241,16 @@
 }
 
 /* Bottom sheet on phone: full width, top corners 16 px, clear of the home indicator, 44 px hit targets. */
-.slatio-sheet {
-  top: auto !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  width: 100% !important;
-  max-width: none !important;
-  margin: 0 !important;
-  border-radius: 16px 16px 0 0 !important;
-  padding-bottom: env(safe-area-inset-bottom) !important;
+.is-phone .modal.slatio-sheet {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .slatio-sheet .slatio-btn {
   min-height: 44px;
@@ -333,6 +333,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* The status header row is a plain block, not the usual flex setting row. */
+.setting-item.slatio-settings-top {
+  display: block;
+}
+.slatio-settings-top .setting-item.slatio-settings-head {
+  padding-inline: 0;
 }
 .slatio-pair-btn {
   min-height: 44px;

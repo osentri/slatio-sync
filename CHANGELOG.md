@@ -2,6 +2,18 @@
 
 Version scheme (decided 2026-12-09): everything before the first release is 0.0.N, and the first release will be 0.1.0. Releases before that date were relabelled 0.Y.Z -> 0.0.(10*Y+Z), so 0.8.3 is now 0.0.83 and 0.1.0 is now 0.0.10. Dates and contents are unchanged. Git tags were relabelled the same way. An install that reports an old number (for example 0.8.3) compares higher than 0.0.83 in semver tools such as BRAT; reinstall it by hand.
 
+## v0.1.1 - 2026-12-28
+
+### Changed
+
+- Needs Obsidian 1.13.0 or later.
+- Settings use Obsidian's settings definitions, so settings search finds them. Advanced is its own page.
+
+### Fixed
+
+- A path inside a hidden top-level folder is refused, so a renamed Obsidian settings folder is never synced.
+- Community directory review findings: typed server replies, no disabled lint rules, no `!important` styles.
+
 ## 0.1.0 - 2026-12-27
 
 ### Added

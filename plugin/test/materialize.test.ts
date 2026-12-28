@@ -30,9 +30,10 @@ describe('guardPath', () => {
   });
 
   it('rejects reserved directories regardless of case and allows similar names', () => {
-    for (const path of ['.Obsidian/app.json', '.OBSIDIAN/x', '.TRASH/x', '.trash/x']) {
+    for (const path of ['.obsidian/x', '.Obsidian/x', '.Obsidian/app.json', '.OBSIDIAN/x', '.TRASH/x', '.trash/x', '.my-config/app.json', '.hidden.md', '.obsidian', '.x.icloud/y']) {
       expect(() => guardPath(path)).toThrow(PathError);
     }
+    expect(guardPath('.two.md.icloud')).toBe('.two.md.icloud');
     expect(guardPath('obsidian/x')).toBe('obsidian/x');
     expect(guardPath('notes/.obsidian-backup/x')).toBe('notes/.obsidian-backup/x');
   });

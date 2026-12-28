@@ -180,7 +180,7 @@ Known limits:
 - Pairing does not seed the header floor; the bundle carries only the header generation.
 - A stored trust floor above the server's needs Reset trust memory.
 - Two Obsidian windows on one vault share these stores.
-- The local storage API needs Obsidian 1.8.7 or later; the plugin's minimum is 1.11.4 (manifest `minAppVersion`).
+- The local storage API needs Obsidian 1.8.7 or later; the plugin's minimum is 1.13.0 (manifest `minAppVersion`).
 
 The plugin pulls as soon as the long-poll reports a remote change, with a 30 second fallback timer. It shows counts only, in notices.
 

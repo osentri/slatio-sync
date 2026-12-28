@@ -1,4 +1,4 @@
-import { Notice, type App, Platform, Plugin, TFile, TFolder, Modal, Setting, apiVersion, setIcon } from 'obsidian';
+import { Notice, type App, type Command, type EventRef, Platform, Plugin, TFile, TFolder, Modal, Setting, apiVersion, setIcon } from 'obsidian';
 import { DEFAULT_SETTINGS, chooseDeviceId, type SyncSettings } from './settings.js';
 import { createSecrets } from './secrets.js';
 import { SyncSettingsTab, confirmForgetVaultBinding } from './settings-tab.js';
@@ -10,6 +10,7 @@ import { isReallyGone } from './startup-scan.js';
 import { claimStateScope, deviceStoreOpens, indexedDbFileStore, scrubOldState, type DeviceDbFactory, type FileStore } from './file-store.js';
 import { defaultTransport, type Transport } from './transport.js';
 import { CouchClient } from './couch.js';
+import { isRecord } from './is-record.js';
 import { settleRename, syncDeviceName } from './device-name.js';
 import { clearStatusChannel, createStatusChannel, type StatusChannel } from './status-channel.js';
 import { obsidianVaultIO, vaultFile } from './obsidian-io.js';
@@ -126,7 +127,7 @@ export default class SlatioSyncPlugin extends Plugin {
   private pairingTurn = 0;
   private skippedLargePushes = 0;
   private startupScanDone = false;
-  private vaultEventRefs: any[] = [];
+  private vaultEventRefs: EventRef[] = [];
   pairingHost = '';
   lastPairingBase = '';
   // Device name sync (device-name.ts): one run at a time, and the newer name is checked at most every 5 minutes.
@@ -178,7 +179,11 @@ export default class SlatioSyncPlugin extends Plugin {
     if (loaded.session.paired) await refreshDeviceMarker(this.session, data, saved => this.saveData(saved));
     await this.scrubOldFolderState();
     const addCommand = this.addCommand.bind(this);
-    this.addCommand = ((command: any) => addCommand({ ...command, callback: (...args: any[]) => { this.log.info('cmd.run', { id: command.id }); return command.callback(...args); } })) as typeof this.addCommand;
+    this.addCommand = (command: Command) => {
+      const run: (() => unknown) | undefined = command.callback;
+      if (!run) return addCommand(command);
+      return addCommand({ ...command, callback: () => { this.log.info('cmd.run', { id: command.id }); return run(); } });
+    };
     this.addSettingTab(new SyncSettingsTab(this.app, this));
     this.mountStatus();
     this.registerObsidianProtocolHandler('slatio-sync', params => {
@@ -639,7 +644,8 @@ export default class SlatioSyncPlugin extends Plugin {
       couch: new CouchClient({ transport, baseUrl: couchUrl, db: dbName, username, password }),
       deviceId, vid: fromB32(vaultId), authorityPublic: fromB64u(this.secrets.get('authorityPublic') ?? ''),
       vaultKey: kid => {
-        const value = (JSON.parse(this.secrets.get('vaultKeys') ?? 'null') as Record<string, unknown> | null)?.[kid];
+        const stored: unknown = JSON.parse(this.secrets.get('vaultKeys') ?? 'null');
+        const value = isRecord(stored) ? stored[kid] : undefined;
         if (typeof value !== 'string') throw new Error('unknown vault key');
         return fromB64u(value);
       },
@@ -808,8 +814,12 @@ export default class SlatioSyncPlugin extends Plugin {
     if (notice) this.toast(notice.cause, notice.text, notice.action);
   }
 
-  // eslint-disable-next-line obsidianmd/no-misused-promises -- Obsidian ignores the return value; tests await this async teardown.
-  async onunload(): Promise<void> {
+  onunload(): void {
+    void this.shutDown();
+  }
+
+  /** The unload work. Obsidian ignores onunload's return value; tests await this. */
+  async shutDown(): Promise<void> {
     this.log?.info('plugin.unload');
     this.stopped = true;
     this.unloading.abort();

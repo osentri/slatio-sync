@@ -88,7 +88,8 @@ export class RecordStore {
   static fromJSON(value: unknown): RecordStore {
     if (!Array.isArray(value)) throw new TypeError('record store must be an array');
     const store = new RecordStore();
-    for (const item of value) {
+    const items: unknown[] = value;
+    for (const item of items) {
       if (!item || typeof item !== 'object') throw new TypeError('invalid stored record');
       const row = item as Partial<PersistedRecord>;
       if ('newer' in item) {

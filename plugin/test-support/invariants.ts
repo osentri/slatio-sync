@@ -1,14 +1,14 @@
 import { contentHash } from '../../packages/sync-format/src/records.js';
 import { caseKey } from '../src/vault-io.js';
-import type { PullResult } from '../src/pull.js';
 import type { Device } from './devices.js';
 import type { FakeCouch } from './fake-couch.js';
 import type { SimSlatio } from './sim-slatio.js';
+import { envFlag } from './env.js';
 
 export type InvariantFailure = { seed: number; round: number; device: string; pullStatus: string; invariant: string; detail: string };
 
 export function invariantsEnabled(): boolean {
-  return (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.INVARIANTS === '1';
+  return envFlag('INVARIANTS');
 }
 
 const short = (fid: string) => fid.slice(0, 6);
@@ -20,7 +20,7 @@ export async function checkInvariants(device: Device, fake: FakeCouch, _slatio: 
   const rowsText = await device.files.read('records.json');
   const rows = rowsText ? JSON.parse(rowsText) as Array<{ fid: string; g: number; path: string; d?: boolean }> : [];
   const records = new Map(rows.map(row => [row.fid, row]));
-  const pull = device.pullResults.at(-1) as PullResult | undefined;
+  const pull = device.pullResults.at(-1);
   const held = new Set(pull?.retry ?? []);
   const failures: string[] = [];
   const files = state.files ?? {};

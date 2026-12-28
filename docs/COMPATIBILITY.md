@@ -1,11 +1,11 @@
 # Compatibility
 
-This page states what Slatio Sync 0.1.0 works with. Each fact names the file it comes from. A fact that has not been checked is marked "not verified".
+This page states what Slatio Sync 0.1.1 works with. Each fact names the file it comes from. A fact that has not been checked is marked "not verified".
 
 ## Obsidian
 
-- Minimum version: 1.11.4 (`minAppVersion` in `manifest.json`; every entry in `versions.json` maps to 1.11.4).
-- Why: the plugin stores its device identity in Obsidian's per-vault local storage, which needs Obsidian 1.8.7 or later (`plugin/src/device-store.ts`; pairing refuses with a notice below that, `plugin/src/pair-ui.ts`). It keeps secrets in Obsidian secret storage (`app.secretStorage`, `plugin/src/main.ts`). The build depends on the `obsidian` typings `^1.11.4` (`plugin/package.json`).
+- Minimum version: 1.13.0 (`minAppVersion` in `manifest.json`; the 0.1.1 entry in `versions.json` maps to 1.13.0, older entries keep 1.11.4).
+- Why: the plugin stores its device identity in Obsidian's per-vault local storage, which needs Obsidian 1.8.7 or later (`plugin/src/device-store.ts`; pairing refuses with a notice below that, `plugin/src/pair-ui.ts`). It keeps secrets in Obsidian secret storage (`app.secretStorage`, `plugin/src/main.ts`). The build depends on the `obsidian` typings `^1.11.4` (`plugin/package.json`). The settings screen uses Obsidian's settings definitions, which need 1.13.0.
 - Newest Obsidian version tested: not verified (no record in the repository).
 - The plugin makes its network requests with Obsidian's `requestUrl`. It uses no Node.js or Electron API at runtime.
 
@@ -33,9 +33,9 @@ Size limits per file: 50 MB on mobile, 200 MB on desktop (`plugin/src/main.ts`).
 
 - The plugin syncs only with the Slatio server that issued its pairing link. It has no setting for a minimum server version and does not read the server's version.
 - The signed status marker has `latestPlugin` and `minPlugin` fields (`packages/sync-format/src/status.ts`). The plugin source does not read them (no use in `plugin/src`), so the plugin never stops syncing because of its own version. Slatio can send an "update available" notice and a "plugin too old" notice, which the plugin only displays (`plugin/src/notices.ts`).
-- Pairing: Slatio Sync 0.1.0 expects pairing link `v: 1` and pairing bundle `v: 2` (`packages/sync-format/src/pairing.ts`). A bundle with another version is refused with "update the plugin or the server".
+- Pairing: Slatio Sync 0.1.1 expects pairing link `v: 1` and pairing bundle `v: 2` (`packages/sync-format/src/pairing.ts`). A bundle with another version is refused with "update the plugin or the server".
 - Pairing protocol 2 (unreleased): the plugin pairs only with protocol 2. Minimum Slatio server: Slatio server 0.0.154 or newer (the release that adds `POST /sync/pair/reveal`). An older server answers the claim with 400 `bad_request`, and the plugin shows "This Slatio server is too old for this plugin. Update Slatio, then try again." Already paired devices keep syncing with any server version.
-- Which Slatio server release matches plugin 0.1.0: not verified here (the server is a separate repository). Use matching releases until the server publishes a matrix.
+- Which Slatio server release matches plugin 0.1.1: not verified here (the server is a separate repository). Use matching releases until the server publishes a matrix.
 
 ## Format versions
 

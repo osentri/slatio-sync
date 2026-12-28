@@ -13,11 +13,15 @@ const rule = (selector: string): string => {
 
 describe('styles.css sync panel', () => {
   it('makes the phone panel a bottom sheet with 16 px top corners and the safe-area inset', () => {
-    const sheet = rule('.slatio-sheet');
+    const sheet = rule('.is-phone .modal.slatio-sheet');
     expect(sheet).toMatch(/border-radius:\s*16px 16px 0 0/);
     expect(sheet).toMatch(/bottom:\s*0/);
     expect(sheet).toMatch(/width:\s*100%/);
     expect(sheet).toContain('env(safe-area-inset-bottom)');
+  });
+
+  it('uses no !important, so the sheet rules are won by specificity', () => {
+    expect(bare).not.toContain('!important');
   });
 
   it('gives phone buttons and rows a 44 px hit height', () => {

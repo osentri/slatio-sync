@@ -14,7 +14,7 @@ export const MAX_DEVICE_MARKERS = 16;
 
 /** Markers listed in data.json: `deviceMarkers` (current) plus a single legacy `deviceMarker` from S2 files. Deduplicated, newest last. */
 export function markersOf(data: { deviceMarker?: unknown; deviceMarkers?: unknown } | null | undefined): string[] {
-  const list = Array.isArray(data?.deviceMarkers) ? data.deviceMarkers : [];
+  const list: unknown[] = Array.isArray(data?.deviceMarkers) ? data.deviceMarkers : [];
   const markers = [...new Set([data?.deviceMarker, ...list].filter((m): m is string => typeof m === 'string' && m !== ''))];
   return markers.slice(-MAX_DEVICE_MARKERS);
 }

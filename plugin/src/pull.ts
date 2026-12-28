@@ -48,7 +48,7 @@ export class PullEngine {
     }
 
     const accepted = new Map<string, { doc: RemoteDoc; fid: string; record: FileRecord }>();
-    const diag = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIAG === '1';
+    const diag = (window as Window & { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIAG === '1';
     const trails = new Map<string, string[]>();
     const trail = (fid: string, step: string) => { if (diag) (trails.get(fid) ?? (trails.set(fid, []), trails.get(fid)!)).push(step); };
     const skippedLargeFids = new Set<string>();

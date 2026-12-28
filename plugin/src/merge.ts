@@ -81,7 +81,7 @@ type MaybeValue = JsonValue | typeof MISSING | typeof CONFLICT;
 
 function isPlainObject(value: unknown): value is Record<string, JsonValue> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
+  const proto: unknown = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -125,7 +125,7 @@ function mergeValue(base: MaybeValue, local: MaybeValue, remote: MaybeValue): Ma
   if (equal(local, base)) return remote;
   if (equal(remote, base)) return local;
   if (base !== MISSING && local !== MISSING && remote !== MISSING && isPlainObject(base) && isPlainObject(local) && isPlainObject(remote)) {
-    const result: Record<string, JsonValue> = Object.create(null);
+    const result: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
     const keys = [...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)].filter((key, i, all) => all.indexOf(key) === i);
     for (const key of keys) {
       const merged = mergeValue(
@@ -177,7 +177,7 @@ function hasUnroundtrippableNumber(text: string): boolean {
 function parseJson(text: string): unknown {
   return JSON.parse(text, (_key, value: unknown) => {
     if (!isPlainObject(value)) return value;
-    const safe: Record<string, JsonValue> = Object.create(null);
+    const safe: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
     for (const key of Object.keys(value)) Object.defineProperty(safe, key, { value: value[key], enumerable: true, writable: true, configurable: true });
     return safe;
   });

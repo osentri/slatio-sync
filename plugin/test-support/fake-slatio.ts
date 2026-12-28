@@ -2,6 +2,10 @@ import { authProof, b32, b64u, buildPairLink, exportPublicRaw, formatCode, gener
 import { sealBundlePlaintextWithNonce } from '../../packages/sync-format/src/pairing.js';
 import { fromB64u } from '../../packages/sync-format/src/encoding.js';
 
+type ClaimBody = { pv: number; c: string; t: string; name: string; platform: string; lpk: string; ovid?: string; ovname: string };
+type RevealBody = { t: string; sid: string; dpk: string; nd: string };
+type AckBody = { sid: string };
+
 /** Test server speaking pairing protocol 2 (claim with a commitment, then reveal). `bound` is the vault binding already stored for this Slatio vault; `bundleVersion: 1` seals an old-format bundle. */
 export async function fakeSlatio(options: { bound?: string; bundleVersion?: 1 | 2; base?: string } = {}) {
   const token = new Uint8Array(32).fill(9), link = buildPairLink(options.base ?? 'https://slatio.test', token);
@@ -11,12 +15,12 @@ export async function fakeSlatio(options: { bound?: string; bundleVersion?: 1 | 
   const vid = b32(newVaultId());
   const base = { vid, vaultName: 'Test vault', authorityPublic: b64u(await exportPublicRaw(authority.publicKey)), keys: { [kid]: b64u(vaultKey) }, activeKid: kid, couch: { url: 'https://couch.test', db: 'vault-db', user: 'device-user', password: 'private-password' }, deviceId: b32(new Uint8Array(16).fill(4)), floor };
   let bound = options.bound;
-  const claims: any[] = [];
-  let claim: any, session: { kAuth: Uint8Array; n: string; ct: string; spk: Uint8Array; dpk: Uint8Array; commit: Uint8Array } | undefined;
+  const claims: ClaimBody[] = [];
+  let claim: ClaimBody | undefined, session: { kAuth: Uint8Array; n: string; ct: string; spk: Uint8Array; dpk: Uint8Array; commit: Uint8Array } | undefined;
   const now = Date.now();
   const requestUrl = async (request: { url: string; body?: string }) => {
     if (request.url.endsWith('/claim')) {
-      const body = JSON.parse(request.body!);
+      const body = JSON.parse(request.body!) as ClaimBody;
       claims.push(body);
       // Shortcut: the fake checks the binding at claim and binds at reveal; the real server binds at Allow.
       if (bound && body.ovid && body.ovid !== bound) return { status: 409, json: { error: 'binding_mismatch' } };
@@ -26,7 +30,7 @@ export async function fakeSlatio(options: { bound?: string; bundleVersion?: 1 | 
     }
     if (request.url.endsWith('/reveal')) {
       if (!claim) return { status: 404, json: { error: 'pair_unavailable' } };
-      const body = JSON.parse(request.body!), dpk = fromB64u(body.dpk), spk = await exportPublicRaw(server.publicKey);
+      const body = JSON.parse(request.body!) as RevealBody, dpk = fromB64u(body.dpk), spk = await exportPublicRaw(server.publicKey);
       const commit = await pairCommit({ token, dpk, nd: fromB64u(body.nd), name: claim.name, platform: claim.platform, lpk: claim.lpk, ovid: claim.ovid, ovname: claim.ovname });
       if (body.t !== claim.t || body.sid !== b64u(sid) || !verifyProof(commit, fromB64u(claim.c))) return { status: 404, json: { error: 'pair_unavailable' } };
       const ovid = bound ?? claim.ovid ?? newOvid();
@@ -41,7 +45,7 @@ export async function fakeSlatio(options: { bound?: string; bundleVersion?: 1 | 
     }
     if (request.url.includes('/result?')) return { status: 200, json: { state: 'allowed', n: session!.n, ct: session!.ct } };
     if (request.url.endsWith('/ack')) {
-      const ack = JSON.parse(request.body!);
+      const ack = JSON.parse(request.body!) as AckBody;
       await authProof(session!.kAuth, 'ack', sid);
       return { status: ack.sid === b64u(sid) ? 200 : 400, json: {} };
     }

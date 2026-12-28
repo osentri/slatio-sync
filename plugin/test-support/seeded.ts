@@ -24,9 +24,9 @@ export function seededFid(seed: number): () => string {
 }
 
 export const instantTimers: { set: typeof setTimeout; clear: typeof clearTimeout } = {
-  set: ((handler: TimerHandler, _timeout?: number, ...args: unknown[]) => {
-    if (typeof handler === 'function') queueMicrotask(() => handler(...args));
+  set: ((handler: (...args: unknown[]) => void, _timeout?: number, ...args: unknown[]) => {
+    queueMicrotask(() => handler(...args));
     return 0;
   }) as typeof setTimeout,
-  clear: (() => undefined) as typeof clearTimeout,
+  clear: () => undefined,
 };

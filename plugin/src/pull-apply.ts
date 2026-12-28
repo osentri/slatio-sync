@@ -425,7 +425,7 @@ export async function applyCandidates(
 
   // Sequence advancement is allowed only when every accepted live record has a
   // durable terminal outcome or remains explicitly retryable.
-  const diag = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIAG === '1';
+  const diag = (window as Window & { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIAG === '1';
   for (const accepted of ctx.acceptedLive) {
     const accounted = result.retry.includes(accepted.fid) || result.damaged.includes(accepted.fid) ||
       ctx.skippedLargeFids.has(accepted.fid) || ctx.preservedLocalDeletes.has(accepted.fid) ||

@@ -8,6 +8,7 @@ import type { CouchClient } from './couch.js';
 import { seenStore, type FileStore } from './file-store.js';
 import { CODE_WORDING, messageRow, type CodeWording, type MessageRow } from './notices.js';
 import type { StatusSnapshot } from './status.js';
+import { isRecord } from './is-record.js';
 
 export const CHANNEL_FILE = 'status-channel.json';
 const DEBOUNCE_MS = 5_000;
@@ -120,10 +121,11 @@ async function loadSaved(files: FileStore): Promise<Saved> {
   const text = await files.read(CHANNEL_FILE);
   if (text === null) return fresh();
   try {
-    const parsed = JSON.parse(text) as Partial<Saved>;
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed)) return fresh();
     // A damaged entry is dropped alone; the rest of the saved list still counts.
     const remembered = (list: unknown): Remembered[] => Array.isArray(list)
-      ? list.filter((s): s is Remembered => typeof s === 'object' && s !== null && typeof s.id === 'string' && typeof s.exp === 'number')
+      ? list.filter((s: unknown): s is Remembered => typeof s === 'object' && s !== null && 'id' in s && typeof s.id === 'string' && 'exp' in s && typeof s.exp === 'number')
       : [];
     return { ...fresh(), ...parsed, shown: remembered(parsed.shown), dismissed: remembered(parsed.dismissed) };
   }

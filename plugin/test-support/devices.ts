@@ -14,6 +14,7 @@ import { memoryVault, type MemoryVault } from './memory-vault.js';
 import { SimSlatio } from './sim-slatio.js';
 import { instantTimers, seededBytes, seededFid } from './seeded.js';
 import { checkInvariants, invariantsEnabled, type InvariantFailure } from './invariants.js';
+import { envFlag } from './env.js';
 
 export type Device = {
   name: string;
@@ -63,7 +64,7 @@ export function useRealQueue(device: Device): RealQueue {
       await hooks.after?.(change, result);
       return result;
     },
-    timers: { set: () => 0 as unknown as number, clear: () => undefined, now: () => now },
+    timers: { set: () => 0, clear: () => undefined, now: () => now },
   });
   const cq: RealQueue = {
     queue, hooks,
@@ -186,10 +187,9 @@ export async function settle(
   maxRounds = 20,
   invariantContext?: { seed: number; failures: InvariantFailure[] },
 ): Promise<void> {
-  const diag = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIAG === '1';
+  const diag = envFlag('DIAG');
   const previousDiag = new Map<string, { signature: string; count: number }>();
-  const traceSeedOne = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.ALL_STRICT === '1' &&
-    (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.SEED === '1';
+  const traceSeedOne = envFlag('ALL_STRICT') && envFlag('SEED');
   for (const [device, changes] of pushPaths) for (const change of changes) queue(device, change);
   for (let round = 0; round < maxRounds; round++) {
     await slatio.checkpoint();
@@ -226,7 +226,7 @@ export async function settle(
         const previous = previousDiag.get(device.name);
         const count = previous?.signature === signature ? previous.count + 1 : 1;
         previousDiag.set(device.name, { signature, count });
-        if (count <= 3) console.log(`[DIAG] ${JSON.stringify(line)}`);
+        if (count <= 3) console.debug(`[DIAG] ${JSON.stringify(line)}`);
       }
       if (invariantsEnabled()) {
         const messages = await checkInvariants(device, slatio.fake, slatio);
@@ -235,7 +235,7 @@ export async function settle(
           invariantContext?.failures.push({ seed: invariantContext.seed, round: round + 1, device: device.name, pullStatus: pulled.status, invariant, detail: message.slice(message.indexOf(':') + 1).trim() });
         }
       }
-      if (traceSeedOne) console.log(`[settle ${round + 1}] ${device.name} pull ${JSON.stringify({ status: pulled.status, written: pulled.written, merged: pulled.merged, conflicts: pulled.conflicts, retry: pulled.retry, localChanged: pulled.localChanged })}`);
+      if (traceSeedOne) console.debug(`[settle ${round + 1}] ${device.name} pull ${JSON.stringify({ status: pulled.status, written: pulled.written, merged: pulled.merged, conflicts: pulled.conflicts, retry: pulled.retry, localChanged: pulled.localChanged })}`);
       if (pulled.status === 'alarm') { device.alarmEver = true; device.alarmEvents.push(`pull:${JSON.stringify(device.runtime.trustStatus())}`); }
       if (pulled.status === 'alarm' || pulled.status === 'brake') throw new Error(`${device.name} pull did not settle: ${pulled.status}`);
       await recordPullChanges(device, pulled.retry);
@@ -270,7 +270,7 @@ export async function settle(
           const entry = Object.entries(state.files ?? {}).find(([, file]) => file.path.toLocaleLowerCase() === diagnosticPath.toLocaleLowerCase());
           const stateStoreRow = entry ? store.find(row => row.fid === entry[0]) : undefined;
           const stateDb = entry ? db.find(record => record.fid === entry[0]) : undefined;
-          console.log(`[DIAG-CONFLICT round=${round + 1} device=${device.name}] ${JSON.stringify({ branch: result.reason, path: diagnosticPath, state: entry ? { fid: entry[0], ...entry[1] } : null, stateStore: stateStoreRow ?? null, stateDb: stateDb ? { g: stateDb.g, p: stateDb.p, d: stateDb.d, rev: slatio.fake.snapshot()[`f:${stateDb.fid}`]?._rev } : null, holders })}`);
+          console.debug(`[DIAG-CONFLICT round=${round + 1} device=${device.name}] ${JSON.stringify({ branch: result.reason, path: diagnosticPath, state: entry ? { fid: entry[0], ...entry[1] } : null, stateStore: stateStoreRow ?? null, stateDb: stateDb ? { g: stateDb.g, p: stateDb.p, d: stateDb.d, rev: slatio.fake.snapshot()[`f:${stateDb.fid}`]?._rev } : null, holders })}`);
         }
         if (invariantsEnabled() && result.status === 'conflict') {
           const stateText = await device.files.read('sync-state.json');
@@ -285,8 +285,8 @@ export async function settle(
             const current = entry ? (await allFileRecords(slatio.fake, slatio)).find(record => record.fid === Object.entries(state.files ?? {}).find(([, file]) => file.path === diagnosticPath)?.[0]) : undefined;
             const local = device.io.text(diagnosticPath);
             const base = entry ? await device.files.read(`bases/${Object.entries(state.files ?? {}).find(([, file]) => file.path === diagnosticPath)?.[0]}.txt`) : null;
-            console.log(`[settle ${round + 1}] ${device.name} ${JSON.stringify({ push: result, path: diagnosticPath, fid: Object.entries(state.files ?? {}).find(([, file]) => file.path === diagnosticPath)?.[0]?.slice(0, 6) ?? null, seq: state.seq, state: entry ? { rev: entry.rev, g: entry.g, syncedHash: entry.syncedHash } : null, current: current ? { rev: slatio.fake.snapshot()[`f:${current.fid}`]?._rev, g: current.g } : null, localEqualsBase: local !== undefined && base !== null ? local === base : null })}`);
-          } else console.log(`[settle ${round + 1}] ${device.name} push ${diagnosticPath} ${result.status}`);
+            console.debug(`[settle ${round + 1}] ${device.name} ${JSON.stringify({ push: result, path: diagnosticPath, fid: Object.entries(state.files ?? {}).find(([, file]) => file.path === diagnosticPath)?.[0]?.slice(0, 6) ?? null, seq: state.seq, state: entry ? { rev: entry.rev, g: entry.g, syncedHash: entry.syncedHash } : null, current: current ? { rev: slatio.fake.snapshot()[`f:${current.fid}`]?._rev, g: current.g } : null, localEqualsBase: local !== undefined && base !== null ? local === base : null })}`);
+          } else console.debug(`[settle ${round + 1}] ${device.name} push ${diagnosticPath} ${result.status}`);
         }
         if (result.status === 'alarm') { device.alarmEver = true; device.alarmEvents.push(`push:${JSON.stringify(device.runtime.trustStatus())}`); }
         if (result.status === 'pushed') {

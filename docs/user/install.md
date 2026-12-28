@@ -6,7 +6,7 @@ Slatio Sync is not yet listed in Community plugins. Until it is listed, [install
 
 ## Requirements
 
-- Obsidian 1.11.4 or later (`minAppVersion` in `manifest.json`).
+- Obsidian 1.13.0 or later (`minAppVersion` in `manifest.json`).
 - macOS or iPhone. These are the platforms for version 1. Other platforms are unverified or unsupported; see [Compatibility](../COMPATIBILITY.md). See [Limits](limits.md).
 
 ## Install from Community plugins

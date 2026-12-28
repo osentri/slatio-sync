@@ -40,7 +40,7 @@ export class SimSlatio {
     this.keySets.set('v1', await deriveKeySet(this.vaultKey, fromB32(this.vid), 'v1'));
     this.header = this.makeHeader(1, [{ kid: 'v1', state: 'active' }]);
     await this.put(await signHeader(this.authority.privateKey, this.header));
-    const empty: CheckpointBody = { vid: this.vid, gen: 1, headerGen: 1, at: this.tick(), count: 0, parts: Array(256).fill('') };
+    const empty: CheckpointBody = { vid: this.vid, gen: 1, headerGen: 1, at: this.tick(), count: 0, parts: Array<string>(256).fill('') };
     await this.put(await signCheckpoint(this.authority.privateKey, empty));
     this.checkpointGen = 1;
     return this.vid;

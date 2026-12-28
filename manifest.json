@@ -1,8 +1,8 @@
 {
   "id": "slatio-sync",
   "name": "Slatio Sync",
-  "version": "0.1.0",
-  "minAppVersion": "1.11.4",
+  "version": "0.1.1",
+  "minAppVersion": "1.13.0",
   "isDesktopOnly": false,
   "author": "Slatio",
   "description": "Sync your vault between devices through your Slatio server, and keep both versions of a note when a safe merge is not possible. Requires a Slatio server and account.",
