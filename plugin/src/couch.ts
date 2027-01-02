@@ -88,6 +88,17 @@ export class CouchClient {
     return ids.map(id => found.get(id) ?? null);
   }
 
+  /** The live documents whose id starts with `prefix`. */
+  async docsByPrefix<T extends CouchDoc = CouchDoc>(prefix: string): Promise<T[]> {
+    const query = new URLSearchParams({ include_docs: 'true', startkey: JSON.stringify(prefix), endkey: JSON.stringify(`${prefix}\ufff0`) });
+    const value = await this.request<unknown>(`${this.root}/_all_docs?${query}`, 'GET');
+    if (!isObject(value) || !Array.isArray(value.rows)) throw new CouchError('bad-response');
+    return (value.rows as unknown[]).map(row => {
+      if (!isObject(row) || !isObject(row.doc) || typeof row.doc._id !== 'string' || !row.doc._id.startsWith(prefix)) throw new CouchError('bad-response');
+      return row.doc as T;
+    });
+  }
+
   /** The ids among these that name a live document. Asks for keys only, so no document body comes back. */
   async existingIds(ids: string[]): Promise<Set<string>> {
     const found = new Set<string>();

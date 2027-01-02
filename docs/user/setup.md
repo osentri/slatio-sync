@@ -20,16 +20,19 @@ Pair one Obsidian vault with one Slatio vault. Then allow each device in Slatio.
 6. Press **Allow** in Slatio.
 7. Wait until the status chip shows **Synced**.
 
+If files you added outside Obsidian (for example in Finder) are listed under **Not synced** in the panel, reload Obsidian. Run **Slatio Sync: Rescan vault now** to check again.
+
 To refuse a device, press **Deny** in Slatio. The pairing session ends. Obsidian does not receive any keys.
 
 ## Check the first sync
 
-1. Open the sync panel. Use the **Slatio Sync** ribbon icon, or run **Slatio Sync: Open sync panel**.
+1. Open the sync panel. Use the **Slatio Sync** ribbon icon, on a phone or tablet the button in the note header, or run **Slatio Sync: Open sync panel**.
 2. Read the status chip. It shows one of these states:
 
 | State | Meaning |
 |---|---|
 | Synced | No changes are waiting. |
+| Offline | The server cannot be reached. Your edits are kept and sent later. |
 | Syncing | The plugin is sending or receiving changes. |
 | Waiting | Sync waits for a condition to clear. |
 | Needs you | Open the panel and read the message. |
@@ -70,7 +73,7 @@ To pair this vault with a different Slatio vault, first press **Forget…** unde
 
 ## Status channel
 
-For a Slatio vault, the plugin writes a short device status to the server database. The status holds the sync state and a reason. It never holds note paths, titles or content. Sync does not wait for this status. After a state change, the plugin writes after a 5-second delay. Otherwise it writes after a sync cycle, at most once every 5 minutes. It writes no more than 300 times a day.
+For a Slatio vault, the plugin writes a short device status to the server database. The status holds the sync state and a reason. It never holds note paths, titles or content. Sync does not wait for this status. After a state change, the plugin writes after a 5-second delay. Otherwise it writes after a sync cycle, at most once every 5 minutes, or every 30 seconds while files wait (up to 200 writes a day). It writes no more than 300 times a day. Your other devices read this status to show that files are still uploading from another device.
 
 ## Next step
 

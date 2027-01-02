@@ -51,11 +51,13 @@ export type PullCandidate = {
   noMerge?: boolean;
   /** A collision loser renamed remotely whose old name is another file's: written at its new name as a new file. */
   released?: boolean;
+  /** path is where the note was renamed to while the plugin was off; the startup scan sends that rename. */
+  renamedOffline?: boolean;
   trail?: string[];
 };
 
 export interface PullDeps {
-  client: Pick<CouchClient, 'changes' | 'docsByIds' | 'missingIds'>;
+  client: Pick<CouchClient, 'changes' | 'docsByIds' | 'missingIds'> & Partial<Pick<CouchClient, 'getDoc'>>;
   trust: TrustChecker;
   recordStore: RecordStore;
   stateStore: SyncStateStore;

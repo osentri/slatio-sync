@@ -49,7 +49,7 @@ const kept = [{ path: 'daily/2026-11-24.md', copyPath: 'daily/2026-11-24 (confli
 describe('panelModel', () => {
   it('off shows only Pair with Slatio, with no details', () => {
     const model = panelModel(snap({ paired: false }), NOW);
-    expect(model.footer).toEqual([{ action: 'pair', label: 'Pair with Slatio…', primary: true, disabled: false }]);
+    expect(model.footer).toEqual([{ action: 'pair', label: 'Pair with Slatio', primary: true, disabled: false }]);
     expect(model.details).toEqual([]);
   });
 
@@ -110,26 +110,40 @@ describe('renderPanel', () => {
   });
   it('off renders only the Pair button', () => {
     const root = render(snap({ paired: false }));
-    expect(actions(root)).toEqual(['close', 'pair']);
+    expect(actions(root)).toEqual(['pair']);
     expect(primaries(root)).toEqual(['pair']);
   });
 
   it('synced renders Open settings and Sync now, with one primary', () => {
     const root = render(snap());
-    expect(actions(root)).toEqual(['close', 'openSettings', 'syncNow']);
+    expect(actions(root)).toEqual(['openSettings', 'syncNow']);
     expect(primaries(root)).toEqual(['syncNow']);
     expect(root.all().find(node => node.classes.has('slatio-badge'))!.attrs.get('data-state')).toBe('synced');
   });
 
-  it('has a Close button in the header that sends the close action, and Open settings is plain', () => {
-    const seen: string[] = [];
-    const root = render(snap(), button => { seen.push(button.action); });
-    const close = byAction(root, 'close');
-    expect(close.attrs.get('aria-label')).toBe('Close');
-    close.listeners[0]?.();
-    expect(seen).toEqual(['close']);
+  it('draws no close button of its own, and Open settings is plain', () => {
+    const root = render(snap());
+    expect(actions(root)).not.toContain('close');
     expect(byAction(root, 'openSettings').classes.has('slatio-plain')).toBe(true);
     expect(byAction(root, 'openSettings').classes.has('mod-cta')).toBe(false);
+  });
+
+  it('keeps Sync now enabled while only another device uploads, and shows the waiting row', () => {
+    const root = render(snap({ othersPending: 12 }));
+    const sync = byAction(root, 'syncNow');
+    expect(sync.text).toBe('Sync now');
+    expect(sync.attrs.has('disabled')).toBe(false);
+    const model = panelModel(snap({ othersPending: 12 }), NOW);
+    expect(model.details).toContainEqual(['Waiting on other devices', '12']);
+    expect(panelModel(snap(), NOW).details.map(row => row[0])).not.toContain('Waiting on other devices');
+  });
+
+  it('lists up to five unlisted items and says how to sync them', () => {
+    const paths = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md', 'g.md'];
+    const shown = render(snap({ unlisted: paths })).all().map(node => node.text);
+    for (const text of ['Not synced', '7', 'a.md', 'e.md', 'and 2 more', 'Obsidian does not list these items. Reload Obsidian to sync them.']) expect(shown).toContain(text);
+    expect(shown).not.toContain('f.md');
+    expect(render(snap()).all().map(node => node.text)).not.toContain('Not synced');
   });
 
   it('syncing shows a disabled Syncing button', () => {
@@ -140,13 +154,13 @@ describe('renderPanel', () => {
 
   it('attention with a scan brake renders Review and no primary button', () => {
     const root = render(snap({ brake: scanBrake }));
-    expect(actions(root)).toEqual(['close', 'review', 'openSettings', 'syncNow']);
+    expect(actions(root)).toEqual(['review', 'openSettings', 'syncNow']);
     expect(primaries(root)).toEqual([]);
   });
 
   it('attention with kept versions lists each copy with Open copy and Dismiss all', () => {
     const root = render(snap({ kept }));
-    expect(actions(root)).toEqual(['close', 'openCopy', 'dismissKept', 'openSettings', 'syncNow']);
+    expect(actions(root)).toEqual(['openCopy', 'dismissKept', 'openSettings', 'syncNow']);
     expect(root.all().find(node => node.classes.has('slatio-path'))!.text).toBe(kept[0]!.copyPath);
     expect(root.all().some(node => node.text === 'Edited on two devices')).toBe(true);
   });
@@ -160,12 +174,12 @@ describe('renderPanel', () => {
   it('stopped renders the stop row with Open settings', () => {
     const root = render(snap({ trustReason: 'checkpoint', stoppedReason: 'integrity check failed' }));
     expect(root.all().some(node => node.text === 'Sync stopped: integrity check failed.')).toBe(true);
-    expect(actions(root)).toEqual(['close', 'openSettings', 'openSettings', 'syncNow']);
+    expect(actions(root)).toEqual(['openSettings', 'openSettings', 'syncNow']);
   });
 
-  it('renders no Messages section', () => {
+  it('keeps the Messages heading with an empty line', () => {
     const root = render(snap({ kept, notes: ['Skipped 2 large files'] }));
-    expect(root.all().some(node => node.text.includes('Messages'))).toBe(false);
+    expect(root.all().some(node => node.text === 'No messages from Slatio.')).toBe(true);
   });
 
   it('reports the button that was pressed, with its copy path', () => {
@@ -196,9 +210,9 @@ describe('panel messages', () => {
     expect(pressed.map(button => [button.action, button.id])).toEqual([['dismissMessage', message.id]]);
   });
 
-  it('hides the area when there are no messages', () => {
+  it('keeps the heading when there are no messages', () => {
     const root = render(snap({ messages: [] }));
-    expect(texts(root)).not.toContain('Messages');
+    expect(texts(root)).toEqual(expect.arrayContaining(['Messages', 'No messages from Slatio.']));
     expect(actions(root)).not.toContain('dismissMessage');
   });
 

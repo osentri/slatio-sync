@@ -1,4 +1,4 @@
-import { Notice, type App, type Command, type EventRef, Platform, Plugin, TFile, TFolder, Modal, Setting, apiVersion, setIcon } from 'obsidian';
+import { Notice, type App, type Command, type EventRef, Platform, Plugin, TFile, TFolder, FileView, type ItemView, Modal, Setting, apiVersion, setIcon } from 'obsidian';
 import { DEFAULT_SETTINGS, chooseDeviceId, type SyncSettings } from './settings.js';
 import { createSecrets } from './secrets.js';
 import { SyncSettingsTab, confirmForgetVaultBinding } from './settings-tab.js';
@@ -7,20 +7,21 @@ import { probeCouchConnection } from './probe.js';
 import { createRuntime, giveUpRestore } from './runtime.js';
 import type { ScanApproval, ScanOutcome } from './startup-scan.js';
 import { isReallyGone } from './startup-scan.js';
-import { claimStateScope, deviceStoreOpens, indexedDbFileStore, scrubOldState, type DeviceDbFactory, type FileStore } from './file-store.js';
+import { claimStateScope, deviceStoreOpens, indexedDbFileStore, loadDeviceKey, scrubOldState, type DeviceDbFactory, type FileStore } from './file-store.js';
 import { defaultTransport, type Transport } from './transport.js';
 import { CouchClient } from './couch.js';
 import { isRecord } from './is-record.js';
 import { settleRename, syncDeviceName } from './device-name.js';
-import { clearStatusChannel, createStatusChannel, type StatusChannel } from './status-channel.js';
+import { clearStatusChannel, createStatusChannel, type ChannelInput, type StatusChannel } from './status-channel.js';
 import { obsidianVaultIO, vaultFile } from './obsidian-io.js';
 import { b32, fromB32, fromB64u } from '../../packages/sync-format/src/encoding.js';
 import { ChangeQueue, pendingEvents } from './watcher.js';
 import type { PullResult } from './pull.js';
 import type { PushResult } from './push.js';
-import { COPIED_NOTICE, REPAIR_NOTICE, REVOKED_NOTICE, UNLISTED_OWN_WRITE_NOTICE, noticeFor, toastDue, type MessageRow } from './notices.js';
-import { conflictCopiesOf, createStatusStore, emptyStatus, keptAfterPull, keptChanged, loadKept, saveKept, PULL_SYNCING_MS, pullBrakeHold, type BrakeHold, type KeptEntry, type StatusSnapshot } from './status.js';
+import { COPIED_NOTICE, REKEY_NOTICE, REPAIR_NOTICE, REVOKED_NOTICE, UNLISTED_OWN_WRITE_NOTICE, noticeFor, toastDue, type MessageRow } from './notices.js';
+import { conflictCopiesOf, createStatusStore, emptyStatus, deriveState, isChecking, keptAfterPull, keptChanged, loadKept, saveKept, PULL_SYNCING_MS, pullBrakeHold, type BrakeHold, type KeptEntry, type StatusSnapshot } from './status.js';
 import { drawChip, drawRibbon, statusView, type StatusNode } from './status-chip.js';
+import { findUnlisted } from './unlisted.js';
 import { panelKey, renderPanel, type PanelButton, type PanelNode } from './sync-panel.js';
 import { brakeModel, watchBrake } from './brake-dialog.js';
 import { obsidianDeviceLocal, obsidianAppId } from './device-store.js';
@@ -93,7 +94,6 @@ class SyncPanelModal extends Modal {
         setting?.openTabById?.(this.plugin.manifest.id);
         return;
       }
-      case 'close': this.close(); return;
       case 'syncNow': void this.plugin.syncNow(); return;
       case 'pair': this.close(); this.plugin.openPairing(); return;
     }
@@ -127,6 +127,9 @@ export default class SlatioSyncPlugin extends Plugin {
   private pairingTurn = 0;
   private skippedLargePushes = 0;
   private startupScanDone = false;
+  private unlistedRun: Promise<void> | undefined;
+  /** When the last unlisted check started; 0 until the startup scan of this session is done. */
+  private unlistedAt = 0;
   private vaultEventRefs: EventRef[] = [];
   pairingHost = '';
   lastPairingBase = '';
@@ -137,6 +140,7 @@ export default class SlatioSyncPlugin extends Plugin {
   lastSyncError = '';
   /** Panel data: the store is what the status chip, ribbon and panel read. */
   status = createStatusStore(emptyStatus());
+  private firstPullDone = false;
   private copied = false;
   private settingsValid = true;
   kept: KeptEntry[] = [];
@@ -284,11 +288,43 @@ export default class SlatioSyncPlugin extends Plugin {
       });
     }
     const icon = (parent: StatusNode, name: string) => setIcon(parent as HTMLElement, name);
+    const viewOf = (snapshot: StatusSnapshot) => statusView(snapshot.state, isChecking(snapshot), snapshot);
+    const buttons = new Map<ItemView, HTMLElement>();
+    const drawButton = (button: HTMLElement, snapshot: StatusSnapshot) => {
+      drawChip(button, viewOf(snapshot), icon);
+    };
+    // Phones and tablets have no status bar: a button in the header of each open file view.
+    const syncButtons = () => {
+      const open = new Set<ItemView>();
+      this.app.workspace.iterateRootLeaves(leaf => { if (leaf.view instanceof FileView) open.add(leaf.view); });
+      for (const [view, button] of buttons) if (!open.has(view)) { button.remove(); buttons.delete(view); }
+      for (const view of open) {
+        if (buttons.has(view)) continue;
+        const button = view.addAction('refresh-cw', 'Slatio Sync', () => this.openPanel());
+        button.addClass('slatio-action');
+        button.setAttr('role', 'button');
+        button.setAttr('tabindex', '0');
+        button.addEventListener('keydown', (event: KeyboardEvent) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          this.openPanel();
+        });
+        buttons.set(view, button);
+        drawButton(button, this.status.get());
+      }
+    };
     const draw = (snapshot: StatusSnapshot) => {
-      const view = statusView(snapshot.state);
+      const view = viewOf(snapshot);
       if (chip) drawChip(chip, view, icon);
       drawRibbon(ribbon, view);
+      for (const button of buttons.values()) drawButton(button, snapshot);
     };
+    if (Platform.isMobile) {
+      this.registerEvent(this.app.workspace.on('layout-change', syncButtons));
+      this.registerEvent(this.app.workspace.on('active-leaf-change', syncButtons));
+      this.register(() => { for (const button of buttons.values()) button.remove(); buttons.clear(); });
+      syncButtons();
+    }
     draw(this.status.get());
     this.register(this.status.subscribe(draw));
     this.applyStatusLocation = () => {
@@ -407,6 +443,8 @@ export default class SlatioSyncPlugin extends Plugin {
       stoppedReason: trustReason ? 'integrity check failed' : !this.stateReady ? 'device storage is unavailable' : !this.settingsValid ? 'settings are invalid' : syncOff ? 'sync is off on this device. Restart Obsidian or pair again' : '',
       restoreReason,
       syncOff,
+      // Before startSync there is no runtime; a runtime that is not ready never pulls, so it is not loading.
+      loading: this.session.paired && !this.stopped && !this.firstPullDone && this.runtime?.ready().ok !== false,
     });
     this.statusChannel?.observe();
   }
@@ -503,6 +541,9 @@ export default class SlatioSyncPlugin extends Plugin {
     this.statusChannel?.stop();
     this.statusChannel = undefined;
     this.statusChannelMessages = []; this.ownWriteWarning = null; this.publishMessages();
+    this.status.set({ othersPending: 0, unlisted: [] });
+    // A run of the old pairing does not hold up the new one's check.
+    this.unlistedRun = undefined;
     if (channelFiles) void clearStatusChannel(channelFiles).catch(() => undefined);
     // A new pairing starts clean: no brakes, notes, transient flag or timestamps from the old one.
     this.scanBrake = null; this.pullBrake = null; this.scanNotices = []; this.sendNote = null;
@@ -562,6 +603,7 @@ export default class SlatioSyncPlugin extends Plugin {
       log: this.log,
       now: Date.now,
       deviceId,
+      deviceKey: () => loadDeviceKey(this.deviceDb, obsidianAppId(this.app), this.settings.deviceId),
       onChanged: (paths, deletes = []) => {
         for (const path of paths) this.queue?.notify({ kind: 'modify', path }, { force: true });
         for (const path of deletes) this.queue?.notify({ kind: 'delete', path }, { force: true });
@@ -596,6 +638,8 @@ export default class SlatioSyncPlugin extends Plugin {
       onQueued: () => this.publish(),
     });
     this.startupScanDone = false;
+    this.unlistedAt = 0;
+    this.firstPullDone = false;
     this.publish();
     const files = this.stateFiles();
     void files.read('pending.json').then(async text => {
@@ -652,12 +696,45 @@ export default class SlatioSyncPlugin extends Plugin {
       activeKid: () => this.runtime?.activeKid() ?? null,
       plugin: this.manifest.version,
       platform: Platform.isIosApp ? 'ios' : Platform.isAndroidApp ? 'android' : Platform.isMobile ? 'mobile' : 'desktop',
-      read: () => ({ ...this.status.get(), skippedLarge: this.lastPull.skippedLarge + this.skippedLargePushes }),
+      read: () => this.channelInput(),
+      onPeers: othersPending => this.status.set({ othersPending }),
       files: this.stateFiles(),
       onMessages: rows => { this.statusChannelMessages = rows; this.publishMessages(); },
       onShow: row => this.toast('security', `Slatio notice: ${row.title}`),
       log: this.log,
     });
+  }
+
+  /** What this device reports about itself. The other devices' count is left out, or two devices would echo each other. */
+  private channelInput(): ChannelInput {
+    const own = { ...this.status.get(), othersPending: 0 };
+    return { ...own, state: deriveState({ ...own, now: Date.now() }), skippedLarge: this.lastPull.skippedLarge + this.skippedLargePushes };
+  }
+
+  /** Looks for files Obsidian does not list (unlisted.ts). One run at a time; a call during a run waits for it. Never throws. */
+  private checkUnlisted(): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    if (this.unlistedRun) return this.unlistedRun;
+    // A run that outlives its pairing (an unpair or re-pair) must not put its paths into the new one's status.
+    const runtime = this.runtime;
+    const turn = this.pairingTurn;
+    const run = (async () => {
+      this.unlistedAt = Date.now();
+      try {
+        const unlisted = await findUnlisted({
+          folders: () => this.app.vault.getAllLoadedFiles().filter(file => file instanceof TFolder).map(file => file.path),
+          known: () => new Set(this.app.vault.getAllLoadedFiles().map(file => file.path.normalize('NFC'))),
+          adapter: this.app.vault.adapter,
+          wait: ms => new Promise(resolve => window.setTimeout(resolve, ms)),
+        });
+        if (this.stopped || this.runtime !== runtime) return;
+        this.status.set({ unlisted });
+        if (unlisted.length > 0) this.log?.info('unlisted.found', { count: unlisted.length });
+      } catch (error) { this.log?.warn('unlisted.failed', { kind: error instanceof Error ? error.name : 'unknown' }); }
+      finally { if (this.pairingTurn === turn) this.unlistedRun = undefined; }
+    })();
+    this.unlistedRun = run;
+    return run;
   }
 
   dismissMessage(id: string): Promise<void> { return this.statusChannel?.dismiss(id) ?? Promise.resolve(); }
@@ -666,6 +743,7 @@ export default class SlatioSyncPlugin extends Plugin {
     if (this.stopped || this.intervalId !== undefined || !this.runtime) return;
     this.intervalId = this.registerInterval(window.setInterval(() => {
       if (!this.stopped && this.runtime?.ready().ok && this.pullStartedAt === null) void this.runPull();
+      if (this.unlistedAt !== 0 && Date.now() - this.unlistedAt >= 600_000 && !(Platform.isMobile && activeDocument.hidden)) void this.checkUnlisted();
     }, 30_000));
     if (this.runtime.ready().ok && !(Platform.isMobile && activeDocument.hidden)) this.poller?.start();
   }
@@ -686,7 +764,7 @@ export default class SlatioSyncPlugin extends Plugin {
       this.intervalId = undefined;
     }
     const trust = this.runtime?.trustStatus();
-    this.lastSyncError = trust?.reason === 'revoked' ? REVOKED_NOTICE : [trust?.reason, trust?.detail].filter(Boolean).join(': ');
+    this.lastSyncError = trust?.reason === 'revoked' ? REVOKED_NOTICE : trust?.reason === 'needs-pairing' ? REKEY_NOTICE : [trust?.reason, trust?.detail].filter(Boolean).join(': ');
     this.publish();
     if (this.alarmNoticed || this.stopped) return;
     this.alarmNoticed = true;
@@ -698,6 +776,9 @@ export default class SlatioSyncPlugin extends Plugin {
   // True when the scan ran to completion (status ok).
   private async runScan(manual: boolean, send?: { approved: ScanApproval; total: number }): Promise<boolean> {
     if (this.stopped || !this.runtime?.ready().ok || !this.queue) return false;
+    // A manual rescan first makes Obsidian list what it missed, so the scan sees it.
+    if (manual) await this.checkUnlisted();
+    if (this.stopped || !this.runtime || !this.queue) return false;
     const scan = await this.runtime.scanLocal(send ? { approved: send.approved } : {}).catch(() => undefined);
     if (this.stopped || !scan || !this.queue) return false;
     // The scan's own trust check failed: stop the loops as a pull alarm does.
@@ -743,7 +824,7 @@ export default class SlatioSyncPlugin extends Plugin {
       if (result.status !== 'transient' && (!fromPush || applied)) this.queue?.retryNow();
     }
     this.publish();
-    void this.statusChannel?.cycle();
+    void this.statusChannel?.cycle({ changes: (result.changes ?? 0) > 0 });
     void this.syncDeviceName();
   }
 
@@ -768,7 +849,7 @@ export default class SlatioSyncPlugin extends Plugin {
       // retry counts too: a held record must not keep offline edits unsent. A scan that was skipped runs again after the next pull.
       if ((result.status === 'ok' || result.status === 'retry') && !this.startupScanDone) {
         this.startupScanDone = true;
-        void this.runScan(false).then(ran => { if (!ran) this.startupScanDone = false; });
+        void this.runScan(false).then(ran => { if (!ran) this.startupScanDone = false; else void this.checkUnlisted(); });
       }
       return result;
     } catch {
@@ -779,6 +860,7 @@ export default class SlatioSyncPlugin extends Plugin {
     } finally {
       window.clearTimeout(slow);
       this.pullStartedAt = null;
+      this.firstPullDone = true;
       this.publish();
     }
   }

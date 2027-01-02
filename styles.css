@@ -55,6 +55,7 @@
   position: absolute;
   inset: -11px 0;
 }
+.slatio-chip[data-checking="true"] { color: var(--text-muted); }
 .slatio-glyph svg {
   width: 14px;
   height: 14px;
@@ -64,6 +65,42 @@
 .slatio-chip[data-role="warn"] .slatio-glyph { color: var(--slatio-warn-glyph); }
 .slatio-chip[data-role="err"] .slatio-glyph { color: var(--slatio-err-glyph); }
 .slatio-chip[data-role="off"] .slatio-glyph { color: var(--slatio-off-glyph); }
+
+/* Phone and tablet: the chip as a note header button. The 44 px hit area comes from the ::before, not the height. */
+/* Obsidian's .clickable-icon fixes header buttons at 44 px wide on phone; these override it so the word fits. */
+.view-header .slatio-chip.slatio-action {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 44px;
+  max-width: none;
+  padding-inline: 10px;
+  gap: 6px;
+  background: none;
+  box-shadow: none;
+}
+.slatio-chip.slatio-action::before {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.slatio-action .slatio-glyph { display: flex; }
+.slatio-action .slatio-glyph svg {
+  width: 22px;
+  height: 22px;
+}
+.slatio-action .slatio-word {
+  min-width: 0;
+  max-width: 8em;
+  font-size: 15px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.slatio-action[data-state="synced"][data-checking="false"] .slatio-word { display: none; }
 
 /* Ribbon: Obsidian draws the icon and hit area; the state dot is a 10 px ::after with a surface border. */
 .slatio-ribbon {
@@ -111,6 +148,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Obsidian's own close button sits at the top right; the badge never lies under it. */
+  padding-right: 44px;
 }
 .slatio-panel-head h2 {
   margin: 0;
@@ -164,12 +203,6 @@
 .slatio-plain {
   background: transparent;
   box-shadow: none;
-}
-.slatio-close {
-  min-height: 32px;
-  padding: 0 8px;
-  font-size: 20px;
-  line-height: 1;
 }
 .slatio-row {
   display: flex;
@@ -240,7 +273,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Bottom sheet on phone: full width, top corners 16 px, clear of the home indicator, 44 px hit targets. */
+/* Bottom sheet on phone: full width, top corners 28 px, clear of the home indicator, 44 px hit targets. */
 .is-phone .modal.slatio-sheet {
   top: auto;
   bottom: 0;
@@ -249,7 +282,9 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  border-radius: 16px 16px 0 0;
+  /* Obsidian centres modals in a flex container; without this the sheet floats about 130 px above the bottom edge. */
+  align-self: flex-end;
+  border-radius: 28px 28px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
 }
 .slatio-sheet .slatio-btn {

@@ -2,6 +2,8 @@
 
 Status: APPROVED by Alex 2026-11-26. Format library built: `packages/sync-format/src/status.ts`, vectors `vectors/status-v1.json`. FORMAT.md section 4.7 reserves sm:, st:, sn:. Plugin side built in v0.5.0 (`plugin/src/status-channel.ts`); server side shipped in slatio 0.2.3 (2026-11-27).
 
+Extended 2027-01-01: the vault's other devices read `st:`, and a fresher `pending` while files wait (sections 2, 5 and 6).
+
 ## 1. Purpose and limits
 
 Slatio sees what each paired device is doing, and can tell a device a few fixed things. Sync never depends on it. No note paths, titles or content ever enter it.
@@ -15,7 +17,7 @@ Inside the vault's own database. No new database, no new login, no pairing chang
 | Document id | Writer | Readers | Content |
 |---|---|---|---|
 | `sm:slatio` | Slatio | devices | Marker and settings. Signed, not encrypted. |
-| `st:<deviceId>` | that device only | Slatio | Latest status of one device. Encrypted. |
+| `st:<deviceId>` | that device only | Slatio and the vault's other devices | Latest status of one device. Encrypted. |
 | `sn:<deviceId>` | Slatio | that device | Notices for one device. Encrypted and signed. |
 | `sn:all` | Slatio | all devices of the vault | Notices for every device. Encrypted and signed. |
 
@@ -70,18 +72,20 @@ A plugin writes status only after it has read a marker with a valid signature. N
 - Fixed field list. Slatio refuses a document with any other field.
 - `reason` is one of: `brake`, `conflicts`, `offline`, `integrity`, `storage`, `copied_vault`, `needs_repair`, or null.
 - `seq` rises by one per write and is kept in device-local state, not in the vault folder. Slatio accepts a report only if `seq` is above the last accepted value for that device and at most 10000 above it; the floor survives restarts. First report: any value in 1 to 2147483647. The format refuses a `seq` above 2147483647 (`MAX_SEQ` in `status.ts`).
-- Before every write, the device reads its own `st:<deviceId>` (one GET, which also supplies the `_rev` for the PUT). A missing document (404) counts as no earlier seq. One rule decides which stored seq counts, and both the normal and the 409 path use it. A stored seq counts only if it decrypts, is below the adoption ceiling of 1000000000, and, when the device's local seq is above 0, is at most local seq + 10000. A counting stored seq is always exceeded. A stored seq that does not count is overwritten: the device writes local seq + 1. The format refuses any seq above 2147483647 (`MAX_SEQ` in `status.ts`). The device never writes a seq at or below a stored seq that counts. Slatio's server window: it accepts a report only if its seq is above the last accepted seq and at most 10000 above it. It re-anchors when a device sends 3 reports in a row above that window, each strictly higher than the previous and within 10000 of it. So a device that overshoots recovers by itself after three writes; the numeric ceiling is the only real jam. A failed read counts as a failed write: no write, and after five failures one attempt an hour. A new device id (re-pair) starts at 1. Cost: one extra GET per write; writes are at least 300 s apart and capped at 300 a day.
+- Before every write, the device reads its own `st:<deviceId>` (one GET, which also supplies the `_rev` for the PUT). A missing document (404) counts as no earlier seq. One rule decides which stored seq counts, and both the normal and the 409 path use it. A stored seq counts only if it decrypts, is below the adoption ceiling of 1000000000, and, when the device's local seq is above 0, is at most local seq + 10000. A counting stored seq is always exceeded. A stored seq that does not count is overwritten: the device writes local seq + 1. The format refuses any seq above 2147483647 (`MAX_SEQ` in `status.ts`). The device never writes a seq at or below a stored seq that counts. Slatio's server window: it accepts a report only if its seq is above the last accepted seq and at most 10000 above it. It re-anchors when a device sends 3 reports in a row above that window, each strictly higher than the previous and within 10000 of it. So a device that overshoots recovers by itself after three writes; the numeric ceiling is the only real jam. A failed read counts as a failed write: no write, and after five failures one attempt an hour. A new device id (re-pair) starts at 1. Cost: one extra GET per write; writes are at least 300 s apart (30 s while files wait, section 6) and capped at 300 a day.
 - `dev` must equal the id in `_id`.
 - Slatio takes "last seen" from its own receive time, never from `at`.
 - Value rules (clarification, built in `status.ts`): `client` matches `^[a-z-]{1,32}$`; `platform` matches `^[a-z]{1,16}$`; `plugin` is `x.y.z`; times are ISO 8601 UTC with `Z`; `seq`, `checkpointGen`, `pending`, `conflicts`, `brakeFiles`, `skippedLarge` are integers of at least 0 (not null); `ack` holds at most 30 notice ids (shortcut: the largest status that fits the 3 KB plaintext with 20 log entries; the plugin sends the newest 30, raise it only if the 3 KB cap changes).
 
 ## 6. Write cadence
 
-- On a change of `state` or `reason`: write after a 5 second debounce.
+- On a change of `state` or `reason`: write 5 seconds after the first change, with the state current at that moment. A change that comes while that timer runs does not restart it.
+- While files wait (`pending` above 0), the `work` and `wait` states with no reason follow the 30 s rule below instead: a flip between them is not written within 30 s of the last write, and the next cycle writes the current state. `ok`, `attn`, `stop` and any state with a reason are written at the 5 second mark.
 - Every write is preceded by a read of the device's own `st:` document (section 5).
-- Otherwise: only after a sync cycle, and only if `minWriteSeconds` (300) passed since the last write.
+- Otherwise: only after a sync cycle, and only if `minWriteSeconds` (300, never less) passed since the last write. While `pending` is above 0 and the content changed since the last write, the gap is 30 s instead, as long as fewer than 200 writes were made today; from 200 on the normal gap applies. Unchanged content (a stuck file) keeps the normal gap, so it does not write every 30 s.
+- Reading the other devices: after a sync cycle with a valid marker, the plugin lists the `st:` documents when it is the first time this session, the pull had changes, the last sum was above 0, or 5 minutes passed; never more than once in 5 s. It skips its own document and adds up `pending` of the reports whose `at` is within 10 minutes of the device clock. A document that does not open is ignored. A failed read keeps the last sum, which drops to 0 once it is 10 minutes old. The plugin never writes the other devices' count into its own status.
 - Idle device: no writes. No timers of its own. iPhone: only while Obsidian runs.
-- Hard cap 300 writes a day per device; beyond it, state changes only.
+- Hard cap 300 writes a day per device; beyond it, state changes only. State changes follow neither the daily cap nor the 300 s gap.
 - Own error handling and a 5 second timeout. Never awaited by sync. On failure drop it and let the next cycle send fresh state; after 5 failures, one attempt an hour. On 409, re-read and write once.
 
 ## 7. Notices (plaintext of `sn:`)

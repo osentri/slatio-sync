@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryFileStore } from '../src/file-store.js';
+import { FileView, Platform, TFolder } from 'obsidian';
 import SlatioSyncPlugin from '../src/main.js';
 import { guardedSave } from '../src/device-session.js';
 import { ChangeQueue } from '../src/watcher.js';
@@ -395,5 +396,130 @@ describe('ui.notice logging', () => {
     plugin.notify('Two notes differed only in letter case. One is now "PRIVATE.md".');
     expect(plugin.log.info).toHaveBeenCalledWith('ui.notice', {});
     expect(plugin.log.debug).toHaveBeenCalledWith('ui.notice.text', { text: 'Two notes differed only in letter case. One is now "PRIVATE.md".' });
+  });
+});
+
+describe('phone header button', () => {
+  function el() {
+    const node = {
+      attrs: {} as Record<string, string>, text: [] as string[], removed: false,
+      setAttr(name: string, value: string) { node.attrs[name] = value; }, addClass() {}, empty() { node.text = []; }, setText() {},
+      addEventListener() {}, remove() { node.removed = true; }, createSpan: () => ({ addClass() {}, setText: (t: string) => node.text.push(t) }),
+    };
+    return node;
+  }
+  function phone(mobile: boolean) {
+    const added: Array<ReturnType<typeof el>> = [];
+    const view = () => Object.assign(Object.create(FileView.prototype), { addAction: () => { const node = el(); added.push(node); return node; } });
+    const leaves = [{ view: view() }, { view: {} }];
+    const events: Record<string, () => void> = {};
+    const cleanups: Array<() => void> = [];
+    const plugin = makePlugin();
+    plugin.app.workspace = { iterateRootLeaves: (fn: (leaf: unknown) => void) => leaves.forEach(fn), on: (name: string, fn: () => void) => { events[name] = fn; return {}; } };
+    plugin.register = (fn: () => void) => cleanups.push(fn);
+    plugin.addRibbonIcon = () => el();
+    plugin.addStatusBarItem = () => el();
+    Platform.isMobile = mobile;
+    try { plugin.mountStatus(); } finally { Platform.isMobile = false; }
+    return { plugin, added, leaves, events, cleanups, view };
+  }
+
+  it('adds one button per file view, redraws it, and drops it when the view closes or the plugin unloads', () => {
+    const p = phone(true);
+    p.events['layout-change']!();
+    p.events['active-leaf-change']!();
+    expect(p.added).toHaveLength(1);
+    expect(p.added[0]!.attrs.role).toBe('button');
+    p.plugin.status.set({ paired: true, ready: true, transient: true });
+    expect(p.added[0]!.text).toEqual(['Offline']);
+    p.leaves[0] = { view: p.view() };
+    p.events['layout-change']!();
+    expect(p.added.map(node => node.removed)).toEqual([true, false]);
+    for (const cleanup of p.cleanups) cleanup();
+    expect(p.added[1]!.removed).toBe(true);
+  });
+
+  it('adds nothing on desktop', () => {
+    const p = phone(false);
+    expect(p.added).toEqual([]);
+    expect(p.events).toEqual({});
+  });
+});
+
+describe('unlisted files and other devices wiring', () => {
+  const withVault = () => {
+    const plugin = makePlugin();
+    const list = vi.fn(async () => ({ files: ['new.md'], folders: [] }));
+    plugin.app.vault.getAllLoadedFiles = () => [Object.assign(new TFolder(), { path: '/' })];
+    plugin.app.vault.adapter = { list, exists: async () => true };
+    plugin.log = { info: vi.fn(), warn: vi.fn() };
+    return { plugin, list };
+  };
+
+  it('stores unlisted paths, logs the count only, and runs one check at a time', async () => {
+    vi.useFakeTimers();
+    const { plugin, list } = withVault();
+    const first = plugin.checkUnlisted();
+    const second = plugin.checkUnlisted();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await Promise.all([first, second]);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(plugin.status.get().unlisted).toEqual(['new.md']);
+    expect(plugin.log.info).toHaveBeenCalledWith('unlisted.found', { count: 1 });
+  });
+
+  it('a check that started before a re-pair does not report into the new pairing', async () => {
+    vi.useFakeTimers();
+    const { plugin } = withVault();
+    const stale = plugin.checkUnlisted();
+    plugin.runtime = makeRuntime(); // re-paired: a new runtime replaces the one the check started with
+    await vi.advanceTimersByTimeAsync(3_000);
+    await stale;
+    expect(plugin.status.get().unlisted).toEqual([]);
+  });
+
+  it('a manual rescan waits for the check before the scan', async () => {
+    vi.useFakeTimers();
+    const { plugin, list } = withVault();
+    plugin.notify = vi.fn();
+    const run = plugin.runScan(true);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(plugin.runtime.scanLocal).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await run;
+    expect(list).toHaveBeenCalled();
+    expect(plugin.runtime.scanLocal).toHaveBeenCalled();
+  });
+
+  it('checks every 10 minutes from the interval, not on a hidden phone', async () => {
+    vi.useFakeTimers();
+    const { plugin, list } = withVault();
+    plugin.startInterval();
+    plugin.unlistedAt = Date.now();
+    await vi.advanceTimersByTimeAsync(570_000);
+    expect(list).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(list).toHaveBeenCalledTimes(1);
+    Platform.isMobile = true; fakeDocument.hidden = true;
+    await vi.advanceTimersByTimeAsync(600_000);
+    Platform.isMobile = false;
+    expect(list).toHaveBeenCalledTimes(1);
+    plugin.stopOnAlarm();
+  });
+
+  it('asks the channel to read peers when the pull had changes', () => {
+    const plugin = makePlugin();
+    const cycle = vi.fn(async () => {});
+    plugin.statusChannel = { cycle, observe() {}, stop() {} };
+    plugin.afterPull(pullResult('ok', { changes: 2 }));
+    plugin.afterPull(pullResult('ok', { changes: 0 }));
+    expect(cycle.mock.calls).toEqual([[{ changes: true }], [{ changes: false }]]);
+  });
+
+  it('two devices do not echo: what this device writes ignores the other devices', () => {
+    const plugin = makePlugin();
+    plugin.status.set({ paired: true, ready: true, othersPending: 9 });
+    expect(plugin.status.get().state).toBe('syncing');
+    expect(plugin.channelInput()).toMatchObject({ state: 'synced', othersPending: 0, pendingCount: 0 });
   });
 });

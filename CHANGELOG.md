@@ -2,6 +2,55 @@
 
 Version scheme (decided 2026-12-09): everything before the first release is 0.0.N, and the first release will be 0.1.0. Releases before that date were relabelled 0.Y.Z -> 0.0.(10*Y+Z), so 0.8.3 is now 0.0.83 and 0.1.0 is now 0.0.10. Dates and contents are unchanged. Git tags were relabelled the same way. An install that reports an old number (for example 0.8.3) compares higher than 0.0.83 in semver tools such as BRAT; reinstall it by hand.
 
+## v0.3.0 - 2027-01-01
+
+### Added
+
+- Phones and tablets show the sync state as a button in the header of each open note.
+- The panel lists items that Obsidian does not list, such as files copied in Finder, under "Not synced". The plugin checks after start, before "Rescan vault now" and every 10 minutes, and asks Obsidian to pick them up.
+- The state reads "Syncing" with a count while your other devices are still uploading.
+
+### Changed
+
+- The status reads "Offline" when the server cannot be reached, and "Syncing" shows the number of files left.
+- While files wait, the device status is written every 30 seconds.
+- "Sync now" stays available while only another device is uploading.
+- The sync panel has one close button, Obsidian's own.
+- The status chip reads "Checking…" and the sync panel "Loading…" until the first check ends. The Messages heading stays when there are no messages.
+- After you press Pair, the dialog stays open with a disabled "Connecting…" button. An expired code offers "Start again".
+- Pairing link errors say "pairing code". Settings buttons name what they change, and "Pair with Slatio" has no ellipsis.
+- The stopped status line includes the reason. The phone sheet has 28 px top corners.
+- A note that this device never synced and that differs from the server's note at the same path: the server's version keeps the name and the local one becomes the conflict copy, whatever the file dates say. This covers the first pairing of a folder that already has notes.
+- Deletes and renames that arrive through sync always move the old file to the vault's `.trash` folder, whatever Obsidian's "Deleted files" setting says.
+
+### Fixed
+
+- On phones the sync panel sits at the bottom edge instead of floating above it.
+- The device status reaches other devices about 5 seconds after the first change of a large upload, instead of up to 30 seconds later.
+- A stuck file with unchanged content no longer writes the device status every 30 seconds.
+- A sync check that started before an unpair or re-pair no longer lists its paths in the new pairing.
+- "Synced" no longer shows while another device still has files to send.
+- A file that is held back during "Restore from Slatio" stays marked as being restored until it is applied.
+- A rename on the server that changes only letter case renames the file here; it is no longer trashed.
+- One change that cannot be applied no longer makes every later pull read the feed again; it is kept by id and retried.
+- An edit to a note whose server version is over the device size limit is sent as a conflict copy.
+- A new note cut short when the app was killed gets its full text back under its own name.
+- A note renamed while the plugin was off and edited elsewhere stays one note.
+- A synced delete also removes a file that Obsidian has not indexed yet.
+- A rename still waiting to be sent no longer renames another note that a pull has written at the old name in the meantime.
+
+## v0.2.0 - 2026-12-28
+
+### Added
+
+- A paired device takes over a new vault key after another device is removed. It accepts the key only once a signed checkpoint proves it.
+- Pairing creates a long-term device key. Devices paired with an earlier version have none: after a key change they ask you to pair again. Your files are kept.
+
+### Changed
+
+- A refused write is not an error by itself: the plugin reads the header again and keeps the change until it can send it.
+- A record rewritten under a new key with the same content does not count toward the safety brake.
+
 ## v0.1.2 - 2026-12-28
 
 ### Fixed

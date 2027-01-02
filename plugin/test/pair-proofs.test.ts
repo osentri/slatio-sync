@@ -512,7 +512,7 @@ async function runUi(link: string, requestUrl: (req: any) => Promise<Res>, onCod
   };
   plugin.secrets = createSecrets(secretStorage, () => plugin.settings.vaultId);
   // Obsidian's modal pieces: the Pair button fires at once, and the code modal hands its code to the owner.
-  class Button { text = ''; constructor(_el: unknown) {} setButtonText(value: string) { this.text = value; return this; } setCta() { return this; } onClick(callback: () => void) { if (this.text.startsWith('Pair')) callback(); return this; } }
+  class Button { text = ''; constructor(_el: unknown) {} setButtonText(value: string) { this.text = value; return this; } setCta() { return this; } setDisabled() { return this; } onClick(callback: () => void) { if (this.text.startsWith('Pair')) callback(); return this; } }
   class Toggle { constructor(_el: unknown) {} setValue() { return this; } onChange() { return this; } }
   const leaf = (o?: { cls?: string; text?: string }): any => { if (o?.cls === 'slatio-code') onCode?.(o.text as string); if (typeof o?.text === 'string') dialogs.push(o.text); return fakeEl(); };
   const fakeEl = (): any => ({ createEl: (_tag: string, o?: any) => leaf(o), createDiv: (o?: any) => leaf(o), createSpan: (o?: any) => leaf(o), setText() {}, addClass() {}, setAttr() {} });
@@ -586,7 +586,7 @@ describe('pairing proofs: log scan', () => {
 
     const s3 = await fakeServer({ now: Date.now, password: secret() }), l3 = await s3.createLink(800);
     const wrong = await runUi(l3, viaUi(s3), code => { s3.allow(l3, wrongCode(code)); });
-    expect(wrong.shown).toContain('The pairing request expired. Start again.');
+    expect(wrong.shown).toContain('The code expired before you confirmed it. Nothing was paired. Start again.');
     scan('wrong-code-expired', wrong.sinks, s3.secrets(l3), s3.codeOf(l3));
 
     const s4 = await fakeServer({ now: Date.now, password: secret() }), l4 = await s4.createLink(0);

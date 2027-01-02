@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryFileStore } from '../src/file-store.js';
-import { STATE_WORDS, conflictCopiesOf, createStatusStore, deriveState, emptyStatus, keptAfterPull, loadKept, saveKept, type KeptEntry, type StatusData } from '../src/status.js';
+import { STATE_WORDS, conflictCopiesOf, createStatusStore, deriveState, emptyStatus, isSyncingHere, statusLine, keptAfterPull, loadKept, saveKept, type KeptEntry, type StatusData } from '../src/status.js';
 
 const NOW = 1_000_000;
 const ready = (patch: Partial<StatusData> = {}) => ({ ...emptyStatus(), paired: true, ready: true, now: NOW, ...patch });
@@ -118,5 +118,31 @@ describe('kept versions', () => {
     await saveKept(files, []);
     expect(await loadKept(files)).toEqual([]);
     expect(await loadKept(memoryFileStore())).toEqual([]);
+  });
+});
+
+describe('other devices and unlisted files', () => {
+  it('is Syncing for other devices only after the waiting rule', () => {
+    expect(emptyStatus().othersPending).toBe(0);
+    expect(deriveState(ready({ othersPending: 3 }))).toBe('syncing');
+    expect(deriveState(ready({ othersPending: 3, pendingCount: 1 }))).toBe('waiting');
+    expect(deriveState(ready({ othersPending: 3, kept: [kept] }))).toBe('attention');
+  });
+
+  it('tells whether this device itself is syncing', () => {
+    expect(isSyncingHere(ready({ othersPending: 3 }), NOW)).toBe(false);
+    expect(isSyncingHere(ready({ pushing: true }), NOW)).toBe(true);
+    expect(isSyncingHere(ready({ syncingNow: true }), NOW)).toBe(true);
+    expect(isSyncingHere(ready({ pullStartedAt: NOW - 500 }), NOW)).toBe(false);
+    expect(isSyncingHere(ready({ pullStartedAt: NOW - 1500 }), NOW)).toBe(true);
+  });
+
+  it('words the status line', () => {
+    const line = (patch: Partial<StatusData>) => statusLine({ ...ready(patch), state: deriveState(ready(patch)) }, NOW).title;
+    expect(line({ othersPending: 3 })).toBe('Syncing. 3 files are still uploading from another device.');
+    expect(line({ othersPending: 1 })).toBe('Syncing. 1 file is still uploading from another device.');
+    expect(line({ othersPending: 3, pushing: true })).toBe('Syncing changes.');
+    expect(line({ unlisted: ['a.md', 'b.md'] })).toBe('2 items are not synced.');
+    expect(line({ unlisted: ['a.md'] })).toBe('1 item is not synced.');
   });
 });

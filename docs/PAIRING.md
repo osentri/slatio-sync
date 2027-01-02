@@ -15,7 +15,7 @@ Goals:
 
 Non-goals (version 1):
 
-- Rotating the vault key and re-wrapping keys for devices (key epoch change). It is Phase 4b. Until then, removing a device stops its access to new data but does not take back keys it already holds (see section 9).
+- The key epoch change itself (FORMAT.md section 9). Pairing only registers the long-term device key it needs.
 - Pairing without a reachable Slatio server. Recovery uses the Recovery Kit (decision 0007).
 - Pairing two devices directly (no Slatio in between).
 
@@ -109,7 +109,7 @@ Slatio:
 4. Returns message 2.
 5. On reveal: requires a committed session that has not expired and the matching token hash. One reveal wins. Slatio recomputes `c` from the revealed `dpk` and `nd` and the stored claim strings, compares in constant time, and validates `dpk` as a point on the curve. Any failure cancels the session and answers 404 `pair_unavailable`. On success the session is claimed and Slatio answers 204.
 
-`lpk` is stored in the device registry and is used for key wraps in Phase 4b. It is not used in version 1 and carries no trust.
+`lpk` is the public half of the device's long-term ECDH P-256 key. The plugin creates it at each pairing and keeps the private half, non-extractable, in IndexedDB. Slatio stores `lpk` in the device registry and wraps later vault keys to it. It carries no trust: a device accepts a wrapped key only with the proof in FORMAT.md section 9.
 
 ### 4.3 Shared secrets and the comparison code
 
@@ -263,7 +263,7 @@ Replace stored keys (plugin only, before the claim): when this device does not o
 - **Older plugins (protocol 1).** A plugin that speaks only protocol 1 sends `dpk` in the claim, so a party in the middle can search session ids until the codes match (about 10^6 tries, seconds of work). Removing protocol 1 from the server does not protect such a plugin, because the attacker can speak protocol 1 to it; only updating the plugin does. Until then, pair an older plugin only over a network you trust. A party in the middle that speaks protocol 2 to a new plugin and protocol 1 to Slatio still has only the 10^-6 chance.
 - **Known limit: the device does not learn whether Slatio accepted the code.** A party in the middle can skip Slatio, answer `allowed` and seal its own bundle for the device. The device then stores it and would sync this vault's notes to the attacker's database. A commitment cannot stop this. The code protects Slatio's keys and Slatio's Allow; it does not protect the device from a fake server. The device's host confirmation (section 3) and TLS are the defences. A check where the device asks Slatio whether it accepted this code before it opens the bundle is planned, not available yet.
 - **Server compromise.** A compromised Slatio server can hand out any key. This is inside the existing trust model: Slatio holds the keys. Devices still verify the signed header and checkpoint against the pinned authority key after pairing.
-- **Revoked device keeps its keys.** Removing a device stops access to the database. The vault keys it already holds remain valid for any ciphertext it already copied and for new data if it regains database access some other way. Rotating to a new key epoch fixes that and is Phase 4b. The Devices page must say so next to the remove action.
+- **Revoked device keeps its keys.** Removing a device stops access to the database and starts a key epoch change, which protects only data written afterwards. It does not take back the keys the device holds or anything it already copied, including old ciphertext in database history or backups. The Devices page must say so next to the remove action.
 - **Binding id is not secret.** `ovid` is not a key and not a credential. A leaked link plus a fresh device still needs the owner's Allow with the typed code. The binding only refuses a different Obsidian vault; a 409 `binding_mismatch` reveals that a vault is bound, never the `ovid` itself.
 - **Admin credential.** Slatio's CouchDB admin credential is used only for the two operations in section 6. It is never sent to a device.
 

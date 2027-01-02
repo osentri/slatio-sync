@@ -59,7 +59,7 @@ Slatio holds one ECDSA P-256 authority key per vault. It signs the vault header 
 
 ### 3.4 Device keys and recovery key
 
-- Device key: each device creates an ECDH P-256 key pair at pairing. The private key stays in the device's secret storage. The public key is registered with Slatio. New vault keys reach devices through key-wrap records (section 4.4), so a removed device gets no wrap for the next epoch.
+- Device key: each device creates an ECDH P-256 key pair at pairing. The private key stays on the device as a non-extractable key (the plugin keeps it in IndexedDB); a device that loses it pairs again. The public key is registered with Slatio. New vault keys reach devices through key-wrap records (section 4.4), so a removed device gets no wrap for the next epoch.
 - Recovery key: 32 random bytes, shown once as 52 upper-case base32 characters in groups of 4 joined by `-` (readers ignore case, spaces and `-`), with the vault id and the authority key fingerprint. It opens the `recovery` key wrap, which also carries the authority private key, so a new Slatio instance can take over if the old one is lost.
 
 ### 3.5 Use limits
@@ -240,7 +240,7 @@ Content-defined chunking after FastCDC (Xia et al., 2016) with normalised chunki
 3. Create a file record with `PUT` and no `_rev`, `g = 1`. Update it with `PUT`, the last known `_rev`, and `g` one higher than the last accepted `g`. A 409 means another writer was first: fetch, merge (client behaviour, see ARCHITECTURE.md), and write again. Slatio fetches a record that the latest checkpoint lists at a higher `g` before it writes over it. A write that would land at exactly the listed `g` with other content is a fork: a device raises an integrity alarm, and Slatio quarantines the record.
 4. Never write with `new_edits: false`, never create conflict branches, never use CouchDB `DELETE` on file records.
 5. Delete: write a tombstone. Rename: write the same record with the new `p`.
-6. Encrypt new data only with the `active` key id.
+6. Encrypt new data only with the `active` key id. During an epoch change Slatio refuses device writes of files and chunks under the old key id with 403. A writer treats that 403 as neither a fork nor an alarm: it reads the header again, takes over the new key (section 9) and writes again, or keeps the change and retries later. A refused read is access loss.
 7. Keep `x` fields, reserved prefixes and skipped records unchanged.
 8. Two live records with the same path are a conflict for the client to resolve; the format allows them.
 
@@ -299,9 +299,14 @@ A held implausible record (section 4.2) must not stall the rewrite. Slatio repla
 
 Run by Slatio, resumable:
 
-1. Create the new vault key, write key wraps for each remaining device and for recovery, then write a header with the new key id `active`, the old one `retiring`, and `gen + 1`.
-2. For each live record under an old key id: re-encrypt its chunks under the new key id (new chunk ids), then write the record with `g + 1`.
-3. Write a checkpoint that rebuilds every non-empty part under the new active key id. When no record and no part uses an old key id, delete its chunks and key wraps, compact the database, and mark it `retired` in a new header.
+1. Create the new vault key, write key wraps for each remaining device and for recovery, and refuse further device writes under the old key id.
+2. Commit the header: the new key id `active`, the old one `retiring`, `gen + 1`. Then write a checkpoint.
+3. Rewrite: for each live record under an old key id, re-encrypt its chunks under the new key id (new chunk ids), then write the record with `g + 1`.
+4. Write a checkpoint that rebuilds every non-empty part under the new active key id.
+5. When no record and no part uses an old key id, mark it `retired` in a new header, then write a checkpoint for that header.
+6. Then delete its key wraps and chunks, and compact the database.
+
+A device that sees a header with a key id it does not hold reads its own key wrap and unwraps it. A key wrap is not signed, so a device accepts a new `active` key only from a signed checkpoint whose `headerGen` equals the current header `gen`, and only after a checkpoint part under that key id, listed by it, decrypts with it. Slatio therefore writes a checkpoint after every header change of a key change, also for an empty vault. A checkpoint that lists no parts (an empty vault) needs no decryptable part, but only on a device that holds no synced records; a device that holds some waits. This protection assumes that the removed device cannot read Slatio's own data folder, where the authority key and the vault keys are kept. A `retiring` key needs none either: it is never used to write, and records under it must be listed in the checkpoint. Until the active key is accepted the device sends and applies nothing and keeps local edits. A device with no private key or no wrap for the active key stops, keeps its files and asks to be paired again.
 
 ## 10. Garbage collection
 

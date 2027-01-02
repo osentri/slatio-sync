@@ -3,7 +3,7 @@ import * as pairGlue from './pair-glue.js';
 import { redactPairingError } from './pair-glue.js';
 import { createSecrets, hasAnyStoredKeys } from './secrets.js';
 import { canStoreDeviceIdentity, markersOf, obsidianAppId } from './device-store.js';
-import { claimStateScope, indexedDbFileStore, seenStore } from './file-store.js';
+import { claimStateScope, indexedDbFileStore, saveDeviceKey, seenStore } from './file-store.js';
 import { armReplaceKeys, claimDevice, offerReplaceKeys, takeReplaceKeys } from './device-session.js';
 import type { App } from 'obsidian';
 import type { obsidianApi } from './obsidian-api.js';
@@ -13,7 +13,7 @@ import { loggingTransport } from './log-transport.js';
 
 export { type PairFailure };
 export function pairResultMessage(reason: PairFailure, detail?: string): string | undefined {
-  const message = ({ checkpoint_fork: 'Slatio has a different checkpoint at this generation than this device stored. Nothing was changed.', unavailable: 'This link is no longer valid. Create a new one in Slatio.', denied: 'Slatio did not allow this device.', expired: 'The pairing request expired. Start again.', already_paired: 'This vault is already paired. Remove the pairing first.', link_invalid: 'This is not a valid Slatio pairing link.', bundle_invalid: 'Pairing failed. Nothing was saved.', binding_mismatch: 'This Obsidian vault is paired with another Slatio vault, or this Slatio vault belongs to another Obsidian vault. Release the binding in Slatio (Devices), or use Forget vault binding here.', storage_failed: 'Pairing failed. Nothing was saved.', rate_limited: 'Too many attempts. Try again in a few minutes.', network: 'Could not reach Slatio.', server_outdated: 'This Slatio server is too old for this plugin. Update Slatio, then try again.', key_refused: pairGlue.PAIR_REFUSED, internal: 'Pairing failed inside the plugin' } as Partial<Record<PairFailure, string>>)[reason];
+  const message = ({ checkpoint_fork: 'Slatio has a different checkpoint at this generation than this device stored. Nothing was changed.', unavailable: 'This link is no longer valid. Create a new one in Slatio.', denied: 'Slatio did not allow this device.', expired: 'The code expired before you confirmed it. Nothing was paired. Start again.', already_paired: 'This vault is already paired. Remove the pairing first.', link_invalid: 'This is not a valid Slatio pairing link.', bundle_invalid: 'Pairing failed. Nothing was saved.', binding_mismatch: 'This Obsidian vault is paired with another Slatio vault, or this Slatio vault belongs to another Obsidian vault. Release the binding in Slatio (Devices), or use Forget vault binding here.', storage_failed: 'Pairing failed. Nothing was saved.', rate_limited: 'Too many attempts. Try again in a few minutes.', network: 'Could not reach Slatio.', server_outdated: 'This Slatio server is too old for this plugin. Update Slatio, then try again.', key_refused: pairGlue.PAIR_REFUSED, internal: 'Pairing failed inside the plugin' } as Partial<Record<PairFailure, string>>)[reason];
   if (!message) return message;
   return detail ? `${message} (${detail})` : message;
 }
@@ -35,7 +35,7 @@ export function rebuildPairLink(params: Record<string, string>): RebuiltPairLink
   if (unexpected) return { ok: false, reason: `The link has an unexpected parameter: ${unexpected}` };
   if (!Object.hasOwn(params, 'v')) return { ok: false, reason: 'The link is missing v' };
   if (!Object.hasOwn(params, 'u') || !params.u) return { ok: false, reason: 'The link is missing u (the Slatio address)' };
-  if (!Object.hasOwn(params, 't') || !params.t) return { ok: false, reason: 'The link is missing t (the pairing token)' };
+  if (!Object.hasOwn(params, 't') || !params.t) return { ok: false, reason: 'The link is missing its pairing code' };
   if (params.v !== '1') return { ok: false, reason: 'Unsupported link version' };
   return { ok: true, link: `obsidian://slatio-sync?v=${params.v}&u=${encodeURIComponent(params.u)}&t=${encodeURIComponent(params.t)}` };
 }
@@ -52,9 +52,9 @@ function invalidPairLinkReason(link: string): string {
     if (unexpected) return `The link has an unexpected parameter: ${unexpected}`;
     if (!params.has('v')) return 'The link is missing v';
     if (!params.has('u') || !params.get('u')) return 'The link is missing u (the Slatio address)';
-    if (!params.has('t') || !params.get('t')) return 'The link is missing t (the pairing token)';
+    if (!params.has('t') || !params.get('t')) return 'The link is missing its pairing code';
     if (params.get('v') !== '1') return 'Unsupported link version';
-    if (!/^[A-Za-z0-9_-]{43}$/.test(params.get('t') ?? '')) return 'The pairing token has the wrong length or format.';
+    if (!/^[A-Za-z0-9_-]{43}$/.test(params.get('t') ?? '')) return 'The pairing code has the wrong length or format.';
     const address = params.get('u') ?? '';
     const server = new URL(address);
     if (!(server.protocol === 'https:' || (server.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(server.hostname)))) return 'The Slatio address must use https.';
@@ -75,6 +75,7 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     catch { plugin.notify(message); }
   };
   let usedReplace = false;
+  let closeConfirm = () => {};
   try {
   const notify = (text: string) => plugin.notify(text);
   if (!link.trim()) { notify('Paste a pairing link first'); return; }
@@ -87,12 +88,18 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     private done!: (confirmed: boolean) => void;
     result = new Promise<boolean>(resolve => { this.done = resolve; });
     private settled = false;
+    // After Pair the dialog stays open while the server answers; closing it then cancels the pairing.
+    private connecting = false;
+    abandon = () => {};
     // Set by the toggle only when it is offered; the pairing arms the override from it after Pair is confirmed.
     replace = false;
     constructor(app: App, private host: string, private warning: string | null, private offerReplace: boolean) { super(app); if (Platform.isPhone) this.modalEl.addClass('slatio-sheet'); }
-    onOpen(): void { this.titleEl.setText(`Pair this vault with ${this.host}?`); this.contentEl.createEl('p', { text: 'Slatio sends the vault keys to this device after you allow it in Slatio.' }); if (this.warning) { const row = this.contentEl.createDiv({ cls: 'slatio-warn-row' }); setIcon(row.createSpan({ cls: 'slatio-warn-icon' }), 'triangle-alert'); row.createSpan({ text: this.warning }); } if (this.offerReplace) { this.contentEl.createEl('p', { text: 'Replace the stored keys' }); new ToggleComponent(this.contentEl).setValue(false).onChange(value => { this.replace = value; }); this.contentEl.createEl('p', { text: 'Another folder on this device that uses this vault will stop working. Leave this off unless you know that is fine.' }); } const acts = this.contentEl.createDiv({ cls: 'slatio-acts' }); new ButtonComponent(acts).setButtonText('Cancel').onClick(() => this.finish(false)); new ButtonComponent(acts).setButtonText('Pair').setCta().onClick(() => this.finish(true)); }
-    private finish(value: boolean): void { if (!this.settled) { this.settled = true; this.done(value); this.close(); } }
-    onClose(): void { this.finish(false); }
+    onOpen(): void { this.titleEl.setText(`Pair this vault with ${this.host}?`); this.contentEl.createEl('p', { text: 'Slatio sends the vault keys to this device after you allow it in Slatio.' }); if (this.warning) { const row = this.contentEl.createDiv({ cls: 'slatio-warn-row' }); setIcon(row.createSpan({ cls: 'slatio-warn-icon' }), 'triangle-alert'); row.createSpan({ text: this.warning }); } if (this.offerReplace) { this.contentEl.createEl('p', { text: 'Replace the stored keys' }); new ToggleComponent(this.contentEl).setValue(false).onChange(value => { this.replace = value; }); this.contentEl.createEl('p', { text: 'Another folder on this device that uses this vault will stop working. Leave this off unless you know that is fine.' }); } const acts = this.contentEl.createDiv({ cls: 'slatio-acts' }); new ButtonComponent(acts).setButtonText('Cancel').onClick(() => this.close()); const pair = new ButtonComponent(acts).setButtonText('Pair').setCta(); pair.onClick(() => { if (this.settled) return; this.settled = true; this.connecting = true; pair.setButtonText('Connecting…').setDisabled(true); this.done(true); }); }
+    finished(): void { this.connecting = false; this.close(); }
+    onClose(): void {
+      if (!this.settled) { this.settled = true; this.done(false); }
+      else if (this.connecting) { this.connecting = false; this.abandon(); }
+    }
   }
   class CodeModal extends Modal {
     private cancel!: () => void;
@@ -124,6 +131,7 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     // Armed for one vault: the override applies only when the bundle names that vault. A getter: the dialog may arm it after this store is built.
     get replaceVault() { return plugin.replaceKeys.armed ? plugin.replaceKeys.vaultId : null; },
     loadSettings: () => plugin.settings,
+    saveDeviceKey: (deviceId, key) => saveDeviceKey(plugin.deviceDb, obsidianAppId(plugin.app), deviceId, key),
     // Claims the folder, then saves. A save that does not keep this device paired throws, so the secrets are rolled back.
     saveSettings: async settings => {
       // The claim is atomic: if the save does not keep this device paired, the identity, the marker and the session go back.
@@ -145,6 +153,8 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
   });
   const controller = new AbortController();
   plugin.unloading.signal.addEventListener('abort', () => controller.abort(), { once: true });
+  confirm.abandon = () => controller.abort();
+  closeConfirm = () => confirm.finished();
   const pairStarted = Date.now();
   // isIosApp first: Obsidian also reports isMacOS on iPhone and iPad.
   const deviceName = plugin.settings.deviceName || `Obsidian on ${Platform.isIosApp ? 'iOS' : Platform.isMacOS ? 'macOS' : 'other'}`;
@@ -158,7 +168,8 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     const ok = await confirm.result;
     if (ok && !controller.signal.aborted) { armReplaceKeys(plugin.replaceKeys, plugin.folderVaultId, confirm.replace); notify('Contacting Slatio...'); }
     return ok && !controller.signal.aborted;
-  }, showCode: code => { codeModal = new CodeModal(plugin.app); codeModal.show(code); void codeModal.cancelled.then(() => controller.abort()); }, alreadyPaired: () => pairGlue.isPaired(plugin.settings, plugin.secrets), ovid: claimOvid, ...(folderBinding ? { folderBinding } : {}), obsidianVaultName: () => plugin.app.vault.getName(), store, now: Date.now, sleep: (ms, signal) => new Promise((resolve, reject) => { const id = window.setTimeout(resolve, ms); signal?.addEventListener('abort', () => { window.clearTimeout(id); reject(new Error('aborted')); }, { once: true }); }), signal: controller.signal });
+  }, showCode: code => { closeConfirm(); codeModal = new CodeModal(plugin.app); codeModal.show(code); void codeModal.cancelled.then(() => controller.abort()); }, alreadyPaired: () => pairGlue.isPaired(plugin.settings, plugin.secrets), ovid: claimOvid, ...(folderBinding ? { folderBinding } : {}), obsidianVaultName: () => plugin.app.vault.getName(), store, now: Date.now, sleep: (ms, signal) => new Promise((resolve, reject) => { const id = window.setTimeout(resolve, ms); signal?.addEventListener('abort', () => { window.clearTimeout(id); reject(new Error('aborted')); }, { once: true }); }), signal: controller.signal });
+  closeConfirm();
   codeModal?.close();
   usedReplace = store.replacedExisting();
   if (usedReplace) notify('Replaced the keys stored for this vault in this app.');
@@ -174,6 +185,11 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     // Only a started sync earns the "Syncing started" line. The toast above already says the pairing succeeded.
     if (started) { try { new OutcomeModal(plugin.app, 'circle-check', 'ok', 'Paired', `This device is called ${deviceName}. Syncing started.`, [{ label: 'Done', cta: true }]).open(); } catch { /* the toast already reported the pairing */ } }
   }
+  else if (result.reason === 'expired') {
+    plugin.lastPairingError = redactPairingError(pairResultMessage('expired') as string, link); plugin.log.error('pair.error', { error: plugin.lastPairingError });
+    try { new OutcomeModal(plugin.app, 'triangle-alert', 'err', 'Pairing failed', plugin.lastPairingError, [{ label: 'Start again', run: () => plugin.openPairing() }]).open(); }
+    catch { plugin.notify(plugin.lastPairingError); }
+  }
   else {
     console.warn('[slatio-sync] pairing failed', result.reason, result.detail);
     const message = pairResultMessage(result.reason, result.detail);
@@ -186,6 +202,7 @@ export async function startPairing(plugin: SlatioSyncPlugin, link: string, ob: t
     console.warn('[slatio-sync] pairing failed', 'network', 'pairing setup failed');
     showFailure('Pairing failed', plugin.lastPairingError);
   } finally {
+    closeConfirm();
     // The override ends with this pairing: used, or cleared with a notice. It never carries over to another pairing.
     if (takeReplaceKeys(plugin.replaceKeys) && !usedReplace) plugin.notify('The keys replacement was not used and is cleared.');
   }

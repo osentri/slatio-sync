@@ -8,6 +8,7 @@ export interface NoticeContext { reason?: string | null; detail?: string | null 
 export interface Notice { cause: string; text: string; action?: { label: string; kind: 'pair' | 'open-panel' } }
 
 export const REVOKED_NOTICE = 'This device was removed in Slatio. Pair it again to keep syncing.';
+export const REKEY_NOTICE = 'Pair this device again: the vault key changed and this device cannot receive it. Remove the pairing first. Your files are kept and nothing is uploaded.';
 export const COPIED_NOTICE = 'This vault folder was copied from another device. Pair it again.';
 export const REPAIR_NOTICE = 'This vault needs to be paired again.';
 export const BRAKE_NOTICE = 'Slatio Sync paused: a large change needs your review';
@@ -19,6 +20,7 @@ export function noticeFor(result: NoticeResult, ctx: NoticeContext): Notice | nu
   if (result.status === 'brake') return { cause: 'brake', text: BRAKE_NOTICE };
   if (result.status !== 'alarm') return null;
   if (ctx.reason === 'revoked') return { cause: 'revoked', text: REVOKED_NOTICE, action: { label: 'Pair again', kind: 'pair' } };
+  if (ctx.reason === 'needs-pairing') return { cause: 'needs-pairing', text: REKEY_NOTICE };
   // A detail with a path in it stays out of the toast; it is still in the log and the panel.
   const detail = ctx.detail && !ctx.detail.includes('/') ? ctx.detail.slice(0, 80) : '';
   if (ctx.reason === 'storage') return { cause: 'stopped', text: `Slatio Sync stopped: could not save local sync state (${detail || 'storage error'})` };

@@ -99,8 +99,9 @@ export function obsidianVaultIO(app: App): VaultIO & { mtime(path: string): Prom
     },
     async trash(path) {
       path = guardPath(path);
-      const file = vaultFile(app, path);
-      if (file) await app.fileManager.trashFile(file);
+      // Always the vault's .trash, never Obsidian's own setting, which can delete for good. By path: a file Obsidian has not indexed goes too.
+      const name = vaultFile(app, path)?.path ?? path;
+      if (await app.vault.adapter.exists(name)) await app.vault.adapter.trashLocal(name);
     },
     async trashLocal(path) {
       await app.vault.adapter.trashLocal(guardPath(path));
@@ -113,6 +114,10 @@ export function obsidianVaultIO(app: App): VaultIO & { mtime(path: string): Prom
       if (!caseOnly && await app.vault.adapter.exists(to)) throw new Error(`target already exists: ${to}`);
       const file = vaultFile(app, from);
       if (!file) throw new Error(`source does not exist: ${from}`);
+      // On a case-sensitive disk the other spelling can be a second file, which the rename would overwrite.
+      // The disk check is for a file not indexed yet; it compares the file name only, so a folder respelling skips it.
+      const name = (path: string) => path.slice(path.lastIndexOf('/') + 1).normalize('NFC');
+      if (caseOnly && ((vaultFile(app, to) ?? file).path !== file.path || (name(from) !== name(to) && await app.vault.adapter.exists(to, true)))) throw new Error(`target already exists: ${to}`);
       await ensureParentFolders(app, to);
       await app.fileManager.renameFile(file, to);
     },

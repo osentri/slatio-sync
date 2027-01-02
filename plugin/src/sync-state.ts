@@ -5,6 +5,10 @@ export interface SyncState {
   seq: string | number;
   /** mtime and size of the file when its content was last synced or hashed by the scan; the startup scan skips hashing when both match. */
   files: Record<string, { path: string; rev: string; g: number; kid: string; syncedHash: string; orphan?: string; mtime?: number; size?: number; applying?: string }>;
+  /** Records a pull could not apply yet. seq has moved past them, so each pull asks for them by id. */
+  held?: string[];
+  /** Records whose entry a Restore from Slatio dropped: synced before, so a local file still at the name competes by date. */
+  restoring?: string[];
 }
 
 export const DEFAULT_SYNC_STATE: SyncState = { seq: 0, files: {} };
@@ -22,7 +26,7 @@ export function sanitizeSyncState(value: unknown): SyncState {
     if (!/^[a-z2-7]{26}$/.test(fid) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) { dropped = true; continue; }
     const candidate = entry as Record<string, unknown>;
     if (typeof candidate.path !== 'string' || typeof candidate.rev !== 'string' || candidate.rev.length === 0 ||
-        typeof candidate.g !== 'number' || !Number.isSafeInteger(candidate.g) || candidate.g <= 0 ||
+        typeof candidate.g !== 'number' || !Number.isSafeInteger(candidate.g) || candidate.g < 0 ||
         typeof candidate.kid !== 'string' || !KID_RE.test(candidate.kid) ||
         typeof candidate.syncedHash !== 'string' || !(candidate.syncedHash === '' || /^[A-Za-z0-9_-]{43}$/.test(candidate.syncedHash))) { dropped = true; continue; }
     try {
@@ -42,7 +46,11 @@ export function sanitizeSyncState(value: unknown): SyncState {
     }
     files[fid] = clean;
   }
-  return dropped ? { seq: 0, files } : { seq, files };
+  if (dropped) return { seq: 0, files };
+  const fids = (list: unknown) => Array.isArray(list) ? list.filter((fid): fid is string => typeof fid === 'string' && /^[a-z2-7]{26}$/.test(fid)) : [];
+  const held = fids(input.held);
+  const restoring = fids(input.restoring);
+  return { seq, files, ...(held.length ? { held } : {}), ...(restoring.length ? { restoring } : {}) };
 }
 
 /** An entry without its mtime and size stamp (and without a write-in-progress marker): the next startup scan hashes the file instead of trusting the stamp. */

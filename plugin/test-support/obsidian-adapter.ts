@@ -16,7 +16,7 @@ export class ObsidianAdapterFake {
   /** Next rename call throws this error once, then behaves normally. */
   renameFailure: Error | null = null;
 
-  async exists(path: string): Promise<boolean> { return this.files.has(this.key(path)) || this.folders.has(path); }
+  async exists(path: string, sensitive = false): Promise<boolean> { return this.files.has(sensitive ? path : this.key(path)) || this.folders.has(path); }
   async read(path: string): Promise<string> {
     const text = this.files.get(path);
     if (text === undefined) throw new Error(`ENOENT: no such file ${path}`);

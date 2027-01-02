@@ -15,8 +15,9 @@ export interface VaultIO {
   rename?(from: string, to: string): Promise<void>;
   /** Renames without rewriting links to the file; throws when the target exists. */
   renameAside?(from: string, to: string): Promise<void>;
+  /** A delete or rename that came from sync: moves the file to the vault's .trash folder; a missing file is ignored. */
   trash(path: string): Promise<void>;
-  /** Moves the file to the vault's own .trash folder, whatever Obsidian's deletion setting says. */
+  /** Moves the file to the vault's own .trash folder, whatever Obsidian's deletion setting says. Throws when the file is missing. */
   trashLocal(path: string): Promise<void>;
   /** Every file in the vault, recursively; the startup scan needs it. */
   listFiles?(): Promise<string[]>;

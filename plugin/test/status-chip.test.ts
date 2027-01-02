@@ -100,3 +100,22 @@ describe('drawRibbon', () => {
     expect(ribbon.attrs['aria-label']).toBe('Slatio Sync: Syncing');
   });
 });
+
+describe('the true sync state in the view', () => {
+  it('reads Offline when waiting on the server, else Waiting', () => {
+    expect(statusView('waiting', false, { transient: true }).word).toBe('Offline');
+    expect(statusView('waiting').word).toBe('Waiting');
+  });
+
+  it('counts own and other files while syncing', () => {
+    const view = statusView('syncing', false, { pendingCount: 100, othersPending: 20 });
+    expect([view.word, view.label]).toEqual(['Syncing 120', 'Slatio Sync: Syncing, 120 files left']);
+    expect(statusView('syncing', false, { pendingCount: 1 }).label).toBe('Slatio Sync: Syncing, 1 file left');
+    expect(statusView('syncing').word).toBe('Syncing');
+  });
+
+  it('shows Waiting, not Synced, while items are unlisted', () => {
+    const view = statusView('synced', false, { unlisted: ['a.md'] });
+    expect([view.state, view.word, view.dot]).toEqual(['waiting', 'Waiting', true]);
+  });
+});

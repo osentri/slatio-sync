@@ -11,7 +11,7 @@ import type { BaseStore } from './base-store.js';
 import type { SyncState, SyncStateStore } from './sync-state.js';
 import { caseKey, guardPath, PathError, type VaultIO } from './vault-io.js';
 import { isRespelled, isReallyGone } from './startup-scan.js';
-import { renameCaseConflict } from './pull-collisions.js';
+import { conflictCopyFor, renameCaseConflict } from './pull-collisions.js';
 import { writerName } from './merge.js';
 import { describeFailure } from './trust.js';
 
@@ -135,8 +135,40 @@ export class PushEngine {
     } catch { return undefined; }
   }
 
+  /**
+   * After a 409: the server holds a newer version that this device skips for its size, so it can never merge or send under this name.
+   * The local edit moves to a conflict copy and is sent from there. Undefined when that is not the cause.
+   */
+  private async besideLarge(change: PushChange, path: string, fid: string, prior: SyncState['files'][string]): Promise<PushResult | undefined> {
+    const doc = await this.deps.client.getDoc(`f:${fid}`) as Doc | null;
+    if (!doc) return undefined;
+    const { record } = await openFileRecord(doc, this.deps.keysFor);
+    // Only the version the pull accepted: its checks are not repeated here.
+    if (record.d || record.s <= this.deps.maxFileBytes || record.g <= prior.g || this.deps.recordStore.get(fid)?.record.g !== record.g) return undefined;
+    const forget = async () => {
+      const state = await this.deps.stateStore.load();
+      const { [fid]: _entry, ...files } = state.files;
+      await this.deps.stateStore.save({ ...state, files });
+      await this.deps.baseStore?.remove(fid);
+    };
+    // The newer version stays on the server; a delete of the old one here is not sent.
+    if (change.kind === 'delete') { await forget(); return { status: 'unchanged', fid }; }
+    const bytes = await this.deps.io.read(path);
+    if (await contentHash(this.deps.keysFor(prior.kid), bytes) === prior.syncedHash) return { status: 'unchanged', fid };
+    const rename = this.deps.io.renameAside?.bind(this.deps.io) ?? this.deps.io.rename?.bind(this.deps.io);
+    if (!rename) return undefined;
+    const writer = { dv: this.deps.deviceId, x: { dn: writerName(this.deps.deviceName()) } };
+    const copy = await conflictCopyFor(this.deps.io, path, writer, new Date(this.deps.now()), bytes);
+    this.deps.trust.assertMayChange();
+    if (copy.reuse) await this.deps.io.trash(path);
+    else await rename(path, copy.path);
+    await forget();
+    return await this.push({ kind: 'upsert', path: copy.path });
+  }
+
   async push(change: PushChange): Promise<PushResult> {
     let path: string;
+    let priorFid: string | undefined;
     let prior: SyncState['files'][string] | undefined;
     try {
       if (change.kind === 'rename') {
@@ -170,6 +202,10 @@ export class PushEngine {
             // A case-only rename moves the note tracked under any spelling of the name.
             ?? (caseKey(change.from) === caseKey(change.to) ? Object.entries(state.files).find(([, value]) => caseKey(value.path) === caseKey(change.to)) : undefined))
         : Object.entries(state.files).find(([, value]) => value.path === path);
+      // The old name still holds its tracked note, unchanged: a pull wrote that note there after this rename was queued.
+      // Renaming its record would leave the file behind with no entry, so only the file at the new name is sent.
+      if (change.kind === 'rename' && priorEntry?.[1].path === change.from && caseKey(change.from) !== caseKey(path) && await this.deps.io.exists(change.from)
+          && await contentHash(this.deps.keysFor(priorEntry[1].kid), await this.deps.io.read(change.from)) === priorEntry[1].syncedHash) return await this.push({ kind: 'upsert', path });
       // Pull accepts a newer remote generation before applying it locally. If that
       // candidate is held (for example by an edited collision), sync-state can
       // still point at the old path/revision. Do not reuse that fid for a new file
@@ -207,6 +243,7 @@ export class PushEngine {
       if (change.kind === 'rename' && priorEntry && Object.entries(state.files).some(([otherFid, value]) => otherFid !== priorEntry[0] && caseKey(value.path) === caseKey(path))) return { status: 'conflict', reason: 'path-held' };
       const fid = priorEntry?.[0] ?? this.deps.newFid();
       prior = priorEntry?.[1];
+      priorFid = priorEntry?.[0];
       const header = this.deps.header();
       const kid = activeKid(header);
       const keys = this.deps.keysFor(kid);
@@ -305,7 +342,12 @@ export class PushEngine {
       return { status: 'pushed', fid, records: uploaded + 1, ...(xDropped ? { xDropped } : {}) };
     } catch (error) {
       if (error instanceof CouchError) {
-        if (error.kind === 'conflict') return { status: 'conflict', reason: 'record-409' };
+        if (error.kind === 'conflict') {
+          const sent = prior && priorFid !== undefined ? await this.besideLarge(change, path, priorFid, prior).catch(() => undefined) : undefined;
+          return sent ?? { status: 'conflict', reason: 'record-409' };
+        }
+        // Not an alarm: the server refuses writes under a key it is replacing. The change stays queued.
+        if (error.kind === 'forbidden') return { status: 'transient', reason: 'write-forbidden', detail: describeFailure(error) };
         if (isTransient(error)) return { status: 'transient', reason: 'couch-transient', detail: describeFailure(error) };
       }
       return { status: 'refused', reason: 'error', detail: describeFailure(error) };

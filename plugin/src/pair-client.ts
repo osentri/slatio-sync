@@ -19,6 +19,7 @@ export interface PairClientDeps {
   store: {
     setSecret(name: 'password' | 'vaultKeys' | 'authorityPublic', value: string, vaultId: string): { ok: boolean; error?: string };
     rollbackSecret(name: 'password' | 'vaultKeys' | 'authorityPublic', vaultId: string): void;
+    saveDeviceKey?(deviceId: string, privateKey: CryptoKey): void | Promise<void>;
     saveSettings(s: { slatioUrl: string; vaultId: string; couchUrl: string; database: string; user: string; deviceId: string; deviceName: string; vaultName: string; activeKid: string; ovid: string }): void | Promise<void>;
     seedRemembered(floor: { headerGen: number; checkpointGen: number; checkpointDigest: string; checkpointV: 1 | 2 } | null, ovid: string): void | 'ok' | 'fork' | Promise<void | 'ok' | 'fork'>;
     restoreRemembered(): void | Promise<void>;
@@ -91,8 +92,11 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
     // Pairing protocol 2 (docs/PAIRING.md 4.2): the claim carries only a commitment to dpk and nd; they are revealed
     // after Slatio has fixed its key. Claim and reveal are each sent once: a retry would give a party in the middle another try.
     const nd = crypto.getRandomValues(new Uint8Array(32)), token = fromB64u(link.t);
+    // The long-term key: Slatio wraps later vault keys to its public half (docs/FORMAT.md section 9).
+    const longTerm = await generateDeviceKey();
+    const lpk = b64u(await exportPublicRaw(longTerm.publicKey));
     const ovname = displayName(deps.obsidianVaultName?.() ?? '');
-    const info = { name: deps.deviceName, platform: deps.platform, ...(deps.ovid ? { ovid: deps.ovid } : {}), ...(ovname ? { ovname } : {}) };
+    const info = { name: deps.deviceName, platform: deps.platform, lpk, ...(deps.ovid ? { ovid: deps.ovid } : {}), ...(ovname ? { ovname } : {}) };
     stage = 'commit';
     const commit = await pairCommit({ token, dpk, nd, ...info });
     stage = 'claim';
@@ -199,6 +203,7 @@ export async function pairWithSlatio(deps: PairClientDeps): Promise<PairResult> 
       seeded = true;
       if ((await deps.store.seedRemembered(bundle.floor, bundle.ovid)) === 'fork') throw new Forked();
       if (deps.signal?.aborted) throw new Aborted();
+      await deps.store.saveDeviceKey?.(bundle.deviceId, longTerm.privateKey);
       // The claim is the last step that can fail: once saveSettings returns, the pairing is committed and nothing below throws.
       await deps.store.saveSettings(settings);
     } catch (error) {

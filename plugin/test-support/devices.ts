@@ -75,7 +75,7 @@ export function useRealQueue(device: Device): RealQueue {
   return cq;
 }
 
-export async function makeDevice(name: string, fake: FakeCouch, slatio: SimSlatio, seed?: number, fixedFid?: () => string, extra: { waitTransport?: Transport; log?: Logger; files?: FileStore; io?: MemoryVault } = {}): Promise<Device> {
+export async function makeDevice(name: string, fake: FakeCouch, slatio: SimSlatio, seed?: number, fixedFid?: () => string, extra: { waitTransport?: Transport; log?: Logger; files?: FileStore; io?: MemoryVault; deviceKey?: CryptoKey | null; deviceId?: string; secrets?: Map<string, string> } = {}): Promise<Device> {
   const custody = await slatio.custody();
   const rawKeys = JSON.parse(custody.vaultKeys) as Record<string, string>;
   const keySets = new Map(await Promise.all(Object.entries(rawKeys).map(async ([kid, key]) => [
@@ -101,10 +101,14 @@ export async function makeDevice(name: string, fake: FakeCouch, slatio: SimSlati
     ovid: '',
   };
   let clock = 1_800_000_000_000;
+  const stored = new Map<string, string>();
   const runtime = createRuntime({
     settings,
     secrets: {
+      set(key, value) { (extra.secrets ?? stored).set(key, value); return { ok: true }; },
       get(key) {
+        const saved = (extra.secrets ?? stored).get(key);
+        if (saved !== undefined) return saved;
         if (key === 'password') return 'simulated-password';
         if (key === 'vaultKeys') return custody.vaultKeys;
         if (key === 'authorityPublic') return custody.authorityPublic;
@@ -117,7 +121,8 @@ export async function makeDevice(name: string, fake: FakeCouch, slatio: SimSlati
     ...(extra.waitTransport ? { waitTransport: extra.waitTransport } : {}),
     ...(extra.log ? { log: extra.log } : {}),
     now: () => ++clock,
-    deviceId: seed === undefined ? b32(newVaultId()) : b32(seededBytes(seed ^ 0x44455649, 16)),
+    deviceId: extra.deviceId ?? (seed === undefined ? b32(newVaultId()) : b32(seededBytes(seed ^ 0x44455649, 16))),
+    ...(extra.deviceKey !== undefined ? { deviceKey: async () => extra.deviceKey! } : {}),
     ...(fixedFid ? { newFid: fixedFid } : seed === undefined ? {} : { newFid: seededFid(seed ^ 0x464944) }),
     maxFileBytes: 200 * 1024 * 1024,
     onChanged: (paths, deletes = []) => { changed.push(...paths); deleted.push(...deletes); },

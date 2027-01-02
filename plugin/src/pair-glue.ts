@@ -72,6 +72,7 @@ export function makePairStore(input: {
   /** The recovery override is armed for this vault only: it applies when the bundle names it. */
   replaceVault: string | null;
   loadSettings: () => SyncSettings;
+  saveDeviceKey?: (deviceId: string, privateKey: CryptoKey) => Promise<void>;
   saveSettings: (settings: SyncSettings) => void | Promise<void>;
   /** The trust floor of one vault, device-local. Opened once the bundle names the vault. */
   rememberedStore: (ovid: string) => { load(): Seen | Promise<Seen>; save(value: Seen): void | Promise<void>; restore(value: Seen): void | Promise<void> };
@@ -99,6 +100,7 @@ export function makePairStore(input: {
       else secrets.set(name, before);
     },
     replacedExisting(): boolean { return replaced; },
+    saveDeviceKey: async (deviceId: string, privateKey: CryptoKey) => { await input.saveDeviceKey?.(deviceId, privateKey); },
     saveSettings(pair: PairSettings) {
       const current = input.loadSettings();
       // A new pairing starts a new name record: no name agreed yet, and no rename from an earlier pairing.

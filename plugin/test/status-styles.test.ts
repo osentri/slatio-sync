@@ -41,7 +41,7 @@ describe('styles.css status colors', () => {
     const preludes = bare.match(/[^{}]+(?=\{)/g) ?? [];
     const classes = preludes.flatMap(prelude => [...prelude.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(match => match[1]!));
     expect(classes.length).toBeGreaterThan(0);
-    const HOST = ['is-phone', 'modal', 'setting-item'];
+    const HOST = ['is-phone', 'modal', 'setting-item', 'view-header'];
     for (const prelude of preludes) {
       for (const selector of prelude.split(',')) {
         const names = [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(match => match[1]!);

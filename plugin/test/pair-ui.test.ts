@@ -18,7 +18,7 @@ describe('pair UI pure helpers', () => {
   it('maps visible pairing failures to plain messages and keeps cancellations silent', () => {
     expect(pairResultMessage('unavailable')).toBe('This link is no longer valid. Create a new one in Slatio.');
     expect(pairResultMessage('denied')).toBe('Slatio did not allow this device.');
-    expect(pairResultMessage('expired')).toBe('The pairing request expired. Start again.');
+    expect(pairResultMessage('expired')).toBe('The code expired before you confirmed it. Nothing was paired. Start again.');
     expect(pairResultMessage('network', 'claim: HTTP 400 bad_request')).toBe('Could not reach Slatio. (claim: HTTP 400 bad_request)');
     expect(pairResultMessage('internal', 'internal error at store: Error: fail')).toBe('Pairing failed inside the plugin (internal error at store: Error: fail)');
     expect(pairResultMessage('refused')).toBeUndefined();
@@ -41,7 +41,7 @@ describe('pair UI pure helpers', () => {
     const full = { v: '1', u: 'https://slatio.example', t: 'A'.repeat(43) };
     expect(rebuildPairLink({ u: full.u, t: full.t })).toEqual({ ok: false, reason: 'The link is missing v' });
     expect(rebuildPairLink({ v: full.v, t: full.t })).toEqual({ ok: false, reason: 'The link is missing u (the Slatio address)' });
-    expect(rebuildPairLink({ v: full.v, u: full.u })).toEqual({ ok: false, reason: 'The link is missing t (the pairing token)' });
+    expect(rebuildPairLink({ v: full.v, u: full.u })).toEqual({ ok: false, reason: 'The link is missing its pairing code' });
     expect(rebuildPairLink({ ...full, v: '2' })).toEqual({ ok: false, reason: 'Unsupported link version' });
   });
 

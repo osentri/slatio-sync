@@ -21,6 +21,8 @@ export class FakeCouch implements Transport {
     dropResponseNext: (count: number, filter?: (req: Request) => boolean) => this.dropResponseNext(count, filter),
   };
   readOnly = false;
+  /** Writes a device may not make (403), as the server's guard during an epoch change. The authority is exempt. */
+  guard?: ((id: string, doc: Record<string, unknown>) => boolean) | undefined;
 
   private readonly docs = new Map<string, Doc>();
   private readonly changesLog: Change[] = [];
@@ -103,6 +105,13 @@ export class FakeCouch implements Transport {
     try { decodedDb = decodeURIComponent(segments[0] ?? ''); } catch { return errorResponse(400, 'bad_request'); }
     if (decodedDb !== this.dbName) return errorResponse(404, 'not_found');
     if (segments[1] === '_all_docs' && req.method === 'POST') return this.allDocs(req);
+    if (segments[1] === '_all_docs' && req.method === 'GET') {
+      const start = JSON.parse(url.searchParams.get('startkey') ?? '""') as string;
+      const end = JSON.parse(url.searchParams.get('endkey') ?? '"\\uffff"') as string;
+      const rows = [...this.docs].filter(([id]) => id >= start && id <= end && !this.hidden.has(id))
+        .map(([id, doc]) => ({ id, key: id, value: { rev: doc._rev }, ...(url.searchParams.get('include_docs') === 'true' ? { doc: clone(doc) } : {}) }));
+      return json({ total_rows: this.docs.size, offset: 0, rows });
+    }
     if (segments[1] === '_changes' && req.method === 'GET') return this.getChanges(url);
     if (segments.length !== 2) return errorResponse(404, 'not_found');
     let id: string;
@@ -111,7 +120,10 @@ export class FakeCouch implements Transport {
       const doc = this.docs.get(id);
       return !doc || this.hidden.has(id) ? errorResponse(404, 'not_found') : json(clone(doc));
     }
-    if (req.method === 'PUT') return this.put(id, req.body);
+    if (req.method === 'PUT') {
+      if (this.guard && req.headers.Authorization !== `Basic ${btoa('slatio:simulated')}` && this.guard(id, JSON.parse(req.body ?? '{}') as Record<string, unknown>)) return errorResponse(403, 'forbidden');
+      return this.put(id, req.body);
+    }
     return errorResponse(405, 'method_not_allowed');
   }
 

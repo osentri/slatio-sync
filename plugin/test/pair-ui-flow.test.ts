@@ -26,6 +26,7 @@ class FakeButton {
   text = '';
   setButtonText(value: string) { this.text = value; buttons.push(value); return this; }
   setCta() { return this; }
+  setDisabled() { return this; }
   onClick(callback: () => void) { clickable.set(this.text, callback); if (auto && this.text.startsWith('Pair')) callback(); return this; }
 }
 const icons: string[] = [], labels: string[] = [], modalClasses: string[] = [];
@@ -80,6 +81,15 @@ function fakePlugin(requestUrl: (request: any) => Promise<any>, notes = 0, disk:
 }
 
 describe('pairing UI flow', () => {
+  it('shows Connecting while the server answers, then leaves no confirm dialog open', async () => {
+    buttons.length = 0; openModals.length = 0;
+    const requestUrl = vi.fn(async () => { expect(buttons).toContain('Connecting…'); expect(openModals).toHaveLength(1); throw new Error('offline'); });
+    const { plugin } = fakePlugin(requestUrl);
+    await startPairing(plugin, `obsidian://slatio-sync?v=1&u=${encodeURIComponent('https://slatio.example.test')}&t=${'A'.repeat(43)}`, { ...ob, requestUrl } as never);
+    expect(requestUrl).toHaveBeenCalled();
+    expect(openModals).toHaveLength(1); // only the failure dialog
+  });
+
   it('rejects an empty link before network access', async () => {
     notices.length = 0;
     const requestUrl = vi.fn(), { plugin, idb } = fakePlugin(requestUrl);
@@ -288,11 +298,14 @@ describe('pairing UI flow', () => {
     expect(plugin.pairingChanged).toHaveBeenCalledWith(true);
     expect(idb.data.get(`${FIXED}/pending.json`)).toBe('["x.md"]');
     const keys = [`${FIXED}/pending.json`, `appa/${FIXED}/scoped`, `appa/${FIXED}/seen.json`].sort();
-    expect([...idb.data.keys()].sort()).toEqual(keys);
+    expect([...idb.data.keys()].filter(key => !key.startsWith('appa/device-key/')).sort()).toEqual(keys);
+    // The long-term device key is kept beside the state, non-extractable.
+    const [deviceKey] = [...idb.data.entries()].filter(([key]) => key.startsWith('appa/device-key/')).map(([, value]) => value as unknown as CryptoKey);
+    expect(deviceKey).toMatchObject({ type: 'private', extractable: false });
     // Trust reset empties everything but the marker, so the next load still takes nothing.
     await resetTrustMemory(indexedDbFileStore('appa', FIXED, idb.asFactory()));
     await claimStateScope('appa', FIXED, idb.asFactory(), async () => false);
-    expect([...idb.data.keys()].sort()).toEqual([`${FIXED}/pending.json`, `appa/${FIXED}/scoped`].sort());
+    expect([...idb.data.keys()].filter(key => !key.startsWith('appa/device-key/')).sort()).toEqual([`${FIXED}/pending.json`, `appa/${FIXED}/scoped`].sort());
   });
 
   it('H6: a pairing committed on disk is not reported as failed when starting sync throws', async () => {

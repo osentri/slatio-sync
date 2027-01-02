@@ -1,8 +1,9 @@
-import { b32, fromB32, fromB64u } from '../../packages/sync-format/src/encoding.js';
+import { b32, b64u, fromB32, fromB64u } from '../../packages/sync-format/src/encoding.js';
 import { contentHash } from '../../packages/sync-format/src/records.js';
 import { deriveKeySet, importAuthorityPublic, type KeySet } from '../../packages/sync-format/src/keys.js';
 import { activeKid, type HeaderBody } from '../../packages/sync-format/src/signed.js';
 import { CouchClient, CouchError } from './couch.js';
+import { adoptKeys } from './adopt.js';
 import { loadRecordStore, saveRecordStore, seenStore, syncStateStore, type FileStore } from './file-store.js';
 import { PullEngine, type PullResult } from './pull.js';
 import { createBaseStore } from './base-store.js';
@@ -16,7 +17,10 @@ import { caseKey, type VaultIO } from './vault-io.js';
 import type { Logger } from './log.js';
 import { emptyScanCounts, scanLocalVault, type ScanApproval, type ScanOutcome } from './startup-scan.js';
 
-interface RuntimeSecrets { get(name: SecretName): string | null }
+interface RuntimeSecrets {
+  get(name: SecretName): string | null;
+  set?(name: SecretName, value: string): { ok: boolean };
+}
 
 /** What restoreHeld did: done, stopped at a failed move, list-changed (show the new lists), or aborted with nothing changed. */
 export type RestoreOutcome =
@@ -39,6 +43,8 @@ export function createRuntime(deps: {
   waitTransport?: Transport;
   now: () => number;
   deviceId: string;
+  /** This device's long-term private key, for keys rotated after pairing. Null or absent: a rotation asks for pairing again. */
+  deviceKey?: () => Promise<CryptoKey | null>;
   newFid?: () => string;
   onChanged?: (paths: string[], deletedPaths?: string[]) => void;
   /** Reports the pull that push() runs itself, so the caller can apply its result. Not called for runtime.pull(). */
@@ -139,6 +145,19 @@ export function createRuntime(deps: {
         keysFor,
         store: seenStore(deps.files),
         localRecords: async () => records.localRecords(),
+        adopt: (header, previous) => adoptKeys({
+          client, vid: settings.vaultId, authorityPublic: authority, keysFor,
+          deviceId: settings.deviceId || deps.deviceId,
+          deviceKey: deps.deviceKey ?? (async () => null),
+          has: kid => keys.has(kid),
+          hasRecords: () => records.all().some(item => !item.record?.d),
+          add: async (kid, vaultKey, set) => {
+            const stored = JSON.parse(secrets.get('vaultKeys')!) as Record<string, string>;
+            if (!secrets.set?.('vaultKeys', JSON.stringify({ ...stored, [kid]: b64u(vaultKey) })).ok) throw new Error('could not store the new vault key');
+            keys.set(kid, set);
+            deps.log?.info('key.adopted', { kid });
+          },
+        }, header, previous),
         ...(deps.log ? { log: deps.log } : {}),
       });
       let trustedHeader: HeaderBody | undefined;
@@ -266,7 +285,7 @@ export function createRuntime(deps: {
       if (fids.length) {
         const files = { ...state.files };
         for (const fid of fids) delete files[fid];
-        await runtime.state.save({ seq: 0, files });
+        await runtime.state.save({ seq: 0, files, restoring: [...(state.restoring ?? []), ...fids] });
         for (const fid of fids) await runtime.baseStore.remove(fid).catch(() => undefined);
       }
     } catch (error) { return fail('device storage is unavailable', error); }
@@ -319,7 +338,7 @@ export function createRuntime(deps: {
       const state = await runtime.state.load();
       // A tracked file with no record would read as a new note plus a delete (lost or damaged records.json): fail closed.
       if (await recordsMissing()) return { ...skipped('records-missing'), notices: ['Local sync records are missing. The startup scan was skipped.'] };
-      const scan = await scanLocalVault({ io: deps.io, list, state, keys, kid, maxFileBytes: deps.maxFileBytes, ...(options.approved ? { approved: options.approved } : {}), tombstoned, ...(deps.scanSleep ? { sleep: deps.scanSleep } : {}) });
+      const scan = await scanLocalVault({ io: deps.io, list, state, keys, kid, keysFor: id => runtime.keysFor(id), maxFileBytes: deps.maxFileBytes, ...(options.approved ? { approved: options.approved } : {}), tombstoned, ...(deps.scanSleep ? { sleep: deps.scanSleep } : {}) });
       cycle?.info('scan.done', { ...scan.counts, brake: scan.brake });
       if (scan.counts.unstable) cycle?.info('scan.unstable', { tracked: scan.counts.tracked, local: scan.counts.local });
       if (scan.brake) cycle?.info('scan.brake', { missing: scan.counts.missing, tracked: scan.counts.tracked });
@@ -392,11 +411,22 @@ export function createRuntime(deps: {
           const check = await runtime.trust.refreshHeader();
           if (check.status === 'transient') return { status: 'transient', reason: 'header-transient', detail: 'header check did not complete' };
           if (check.status === 'alarm') return { status: 'alarm', reason: 'header-alarm', detail: 'header check failed its integrity check' };
-          runtime.setHeader(check.header);
+          let header = check.header;
+          runtime.setHeader(header);
           // A send with an unknown outcome may have created a record this device does not track, so the mint pull is reused only after a sure one.
           const mintPullTime = mintPulledAt;
           mintPulledAt = undefined;
           let result = await runtime.push.push(change);
+          // A refused write after a device removal means the key changed: take the new header and send again under it.
+          // An unchanged header leaves the change pending. Lost access shows up as refused reads.
+          if (result.status === 'transient' && result.reason === 'write-forbidden') {
+            const fresh = await runtime.trust.refreshHeader();
+            if (fresh.status === 'alarm') return { status: 'alarm', reason: 'header-alarm', detail: 'header check failed its integrity check' };
+            if (fresh.status === 'ok' && activeKid(fresh.header) !== activeKid(header)) {
+              runtime.setHeader(header = fresh.header);
+              result = await runtime.push.push(change);
+            }
+          }
           if (result.caseRenamed) caseRenamed(cycle, result.caseRenamed);
           // A rotation during the upload leaves the record under a retiring key, which other devices drop (FORMAT 8.2).
           // A rotation after this check came after the write, so the record is covered. A tombstone cannot be re-sent.
@@ -406,7 +436,7 @@ export function createRuntime(deps: {
             // A check that did not complete may hide a rotation: the change is retried, and 'unchanged' then needs the active kid.
             if (after.status === 'transient') unchecked = { status: 'transient', reason: 'header-transient', detail: 'header check after the send did not complete' };
             else if (after.status === 'alarm') unchecked = { status: 'alarm', reason: 'header-alarm', detail: 'header check failed its integrity check' };
-            else if (activeKid(after.header) !== activeKid(check.header)) {
+            else if (activeKid(after.header) !== activeKid(header)) {
               runtime.setHeader(after.header);
               cycle?.warn('push.rekey', { fid: result.fid });
               result = await runtime.push.push({ kind: 'upsert', path: result.caseRenamed?.to ?? (change.kind === 'rename' ? change.to : change.path) });
@@ -488,7 +518,7 @@ export function createRuntime(deps: {
           if (fids.length) {
             const files = { ...state.files };
             for (const fid of fids) delete files[fid];
-            await runtime.state.save({ seq: 0, files });
+            await runtime.state.save({ seq: 0, files, restoring: [...(state.restoring ?? []), ...fids] });
           }
         } catch {
           // Nothing was moved; the state save is all or nothing, so the pending record is dropped as well.

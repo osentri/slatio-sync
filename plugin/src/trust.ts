@@ -2,6 +2,7 @@ import { CouchError, isTransient, withRetry, type CouchClient } from './couch.js
 import { type LocalRecord, type VerifiedParts, checkCoverage, verifyParts } from '../../packages/sync-format/src/checkpoint.js';
 import { FormatError } from '../../packages/sync-format/src/errors.js';
 import { type Logger, sanitize } from './log.js';
+import type { AdoptResult } from './adopt.js';
 import type { Doc } from '../../packages/sync-format/src/envelope.js';
 import type { KeySet } from '../../packages/sync-format/src/keys.js';
 import {
@@ -17,7 +18,7 @@ export type AlarmReason =
   | 'unchecked' | 'header-signature' | 'header-rollback' | 'header-fork'
   | 'checkpoint-signature' | 'checkpoint-rollback' | 'checkpoint-fork'
   | 'unsupported' | 'part-invalid' | 'part-missing' | 'count' | 'coverage' | 'missing-root'
-  | 'unexpected' | 'storage' | 'access' | 'revoked' | 'record-rollback' | 'record-fork';
+  | 'unexpected' | 'storage' | 'access' | 'revoked' | 'needs-pairing' | 'record-rollback' | 'record-fork';
 
 type Verified = VerifiedParts | { legacy: true };
 export type TrustHooks = {
@@ -89,9 +90,24 @@ export class TrustChecker {
     };
     localRecords: () => Promise<ReadonlyMap<string, LocalRecord | null>>;
     onVerified?: (verified: VerifiedParts, header: HeaderBody) => Promise<void>;
+    /** Takes over keys the header names and this device does not hold yet. */
+    adopt?: (header: HeaderBody, previousCheckpoint?: SeenSigned) => Promise<AdoptResult>;
     sleep?: (ms: number) => Promise<void>;
     log?: Logger;
   }) {}
+
+  // 'pending' is transient: nothing is read or written until the key is proven.
+  private async adopt(header: HeaderBody, previous?: SeenSigned): Promise<AlarmResult | null> {
+    if (!this.deps.adopt) return null;
+    let outcome: AdoptResult;
+    try { outcome = await this.deps.adopt(header, previous); }
+    catch (error) {
+      if (error instanceof CouchError) throw error;
+      return alarmOf(error instanceof FormatError ? 'part-invalid' : 'unexpected', error);
+    }
+    if (outcome === 'pending') throw new CouchError('server');
+    return outcome === 'needs-pairing' ? { status: 'alarm', reason: 'needs-pairing' } : null;
+  }
 
   get alarmed(): boolean { return this.latchedReason !== null; }
   get alarmReason(): AlarmReason | null { return this.latchedReason; }
@@ -179,6 +195,8 @@ export class TrustChecker {
     try { headerResult = await verifyHeader(headerDoc, vid, authorityPublic, laterMark(scope.floor.header, remembered.header)); }
     catch (error) { return alarmOf(signedAlarm(error, 'header'), error); }
     scope.floor.header = headerResult.seen;
+    const refused = await this.adopt(headerResult.header, laterMark(scope.floor.checkpoint, remembered.checkpoint));
+    if (refused) return refused;
     // Saves the header only. A reset during this check is not written back: the store compares against what was loaded.
     try { await store.save({ header: headerResult.seen }, remembered); }
     catch (error) { return alarmOf('unexpected', error); }
@@ -228,6 +246,8 @@ export class TrustChecker {
     scope.floor.header = headerResult.seen;
 
     const previousCheckpoint = laterMark(scope.floor.checkpoint, remembered.checkpoint);
+    const refused = await this.adopt(headerResult.header, previousCheckpoint);
+    if (refused) return refused;
     let checkpointResult: Awaited<ReturnType<typeof verifyCheckpoint>>;
     try {
       checkpointResult = await verifyCheckpoint(checkpointDoc, vid, authorityPublic, previousCheckpoint);

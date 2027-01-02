@@ -133,13 +133,19 @@ export async function applyCandidates(
           const names = listing!.get(caseKey(item.path));
           const local = names?.has(item.path.normalize('NFC')) ? undefined : names?.values().next().value;
           // exists: the user may have removed the file since the listing was built.
-          if (local && await deps.io.exists(local) && !Object.values(nextFiles).some(file => file.path.normalize('NFC') === local) && !bytesEqual(await deps.io.read(local), bytes!)) {
+          if (local && await deps.io.exists(local) && !Object.values(nextFiles).some(file => file.path.normalize('NFC') === local)) {
             deps.trust.assertMayChange();
-            const to = await renameCaseConflict(deps.io, local, deps.deviceId ?? 'device', deps.recordStore.all().filter(({ record }) => !record.d).map(({ record }) => record.p));
-            relist(local, to);
-            (result.caseRenamed ??= []).push({ from: local, to });
-            result.moved?.push(to);
-            exists = await deps.io.exists(item.path);
+            if (bytesEqual(await deps.io.read(local), bytes!)) {
+              // The same note under another spelling takes the synced spelling, or the next scan would send the local one as a rename.
+              await deps.io.rename?.(local, item.path);
+              relist(local, item.path);
+            } else {
+              const to = await renameCaseConflict(deps.io, local, deps.deviceId ?? 'device', deps.recordStore.all().filter(({ record }) => !record.d).map(({ record }) => record.p));
+              relist(local, to);
+              (result.caseRenamed ??= []).push({ from: local, to });
+              result.moved?.push(to);
+              exists = await deps.io.exists(item.path);
+            }
           }
         }
         const caseRename = !!item.renameFrom && caseKey(item.renameFrom) === caseKey(item.path);
@@ -189,6 +195,17 @@ export async function applyCandidates(
           }
           if (caseRename) {
             if (!deps.io.rename) { hold(item.fid, item.path, 'case-rename-unsupported'); continue; }
+            await listedNames();
+            const names = listing!.get(caseKey(item.path));
+            if (names?.has(item.path.normalize('NFC')) && names.has(item.renameFrom.normalize('NFC'))) {
+              // A case-sensitive disk with both spellings: the other file is a second note, which moves aside unless a record tracks it.
+              if (Object.values(nextFiles).some(file => file.path.normalize('NFC') === item.path.normalize('NFC'))) { hold(item.fid, item.renameFrom, 'target-occupied'); continue; }
+              deps.trust.assertMayChange();
+              const to = await renameCaseConflict(deps.io, item.path, deps.deviceId ?? 'device', deps.recordStore.all().filter(({ record }) => !record.d).map(({ record }) => record.p));
+              relist(item.path, to);
+              (result.caseRenamed ??= []).push({ from: item.path, to });
+              result.moved?.push(to);
+            }
             deps.trust.assertMayChange();
             await deps.io.rename(item.renameFrom, item.path);
             relist(item.renameFrom, item.path);
@@ -204,8 +221,11 @@ export async function applyCandidates(
             terminalOutcomes.add(item.fid);
             continue;
           }
-          const localMtime = await (deps.io as VaultIO & { mtime?: (path: string) => Promise<number | null> }).mtime?.(item.path).catch(() => null);
-          const remoteWins = typeof localMtime === 'number' && item.record.mt > localMtime;
+          // Never synced here, so the file date says nothing (a copied folder has fresh dates): the server's version keeps the name.
+          // This also repairs a new file cut short when the app was killed while writing it.
+          const localMtime = !state.restoring?.includes(item.fid) ? null
+            : await (deps.io as VaultIO & { mtime?: (path: string) => Promise<number | null> }).mtime?.(item.path).catch(() => null) ?? Number.MAX_SAFE_INTEGER;
+          const remoteWins = localMtime === null || item.record.mt > localMtime;
           try {
             const copy = await conflictCopyFor(deps.io, item.path, item.record, new Date(), remoteWins ? localBytes : bytes!, await listedNames());
             const copyPath = copy.path;
@@ -250,7 +270,8 @@ export async function applyCandidates(
               try { await storeBase(item.fid, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); } catch { /* Non-UTF-8 text has no merge base. */ }
             }
             nextFiles[item.fid] = { path: deferredPaths.get(item.fid) ?? item.record.p, rev: item.doc._rev ?? '', g: item.record.g, kid: String(item.doc.kid), syncedHash: item.record.h };
-            result.merged!.push(item.path);
+            // Nothing to send for an offline rename but the rename itself, and the scan does that.
+            if (!item.renamedOffline) result.merged!.push(item.path);
             result.written++;
             terminalOutcomes.add(item.fid);
             continue;
@@ -423,8 +444,8 @@ export async function applyCandidates(
       }
     }
 
-  // Sequence advancement is allowed only when every accepted live record has a
-  // durable terminal outcome or remains explicitly retryable.
+  // The sequence advances past every accepted live record, so each needs a
+  // durable terminal outcome or a place in the held list.
   const diag = (window as Window & { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIAG === '1';
   for (const accepted of ctx.acceptedLive) {
     const accounted = result.retry.includes(accepted.fid) || result.damaged.includes(accepted.fid) ||
@@ -437,12 +458,10 @@ export async function applyCandidates(
     if (diag) console.error(`[PULL-DROP fid=${accepted.fid} rev=${accepted.rev}] trail=${JSON.stringify(accepted.trail ?? [])}`);
   }
 
-    if (result.retry.length) {
-      try { await deps.stateStore.save({ ...state, files: nextFiles }); }
-      catch (error) { deps.trust.reportAlarm(unexpectedReason(error), describeFailure(error)); return { ...result, status: 'alarm' }; }
-      return { ...result, status: 'retry' };
-    }
-    try { await deps.saveRecords?.(); await deps.stateStore.save({ seq, files: nextFiles }); }
+    // Records not applied yet are kept by id, so one that never applies does not make every later pull read the feed again from before it.
+    const held = [...new Set(result.retry)];
+    const restoring = held.filter(fid => state.restoring?.includes(fid));
+    try { await deps.saveRecords?.(); await deps.stateStore.save({ seq, files: nextFiles, ...(held.length ? { held } : {}), ...(restoring.length ? { restoring } : {}) }); }
     catch (error) { deps.trust.reportAlarm(unexpectedReason(error), describeFailure(error)); return { ...result, status: 'alarm' }; }
-    return result;
+    return held.length ? { ...result, status: 'retry' } : result;
 }

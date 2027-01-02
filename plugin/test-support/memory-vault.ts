@@ -69,6 +69,7 @@ export class MemoryVault implements VaultIO {
     const source = this.key(from);
     const file = this.files.get(source);
     if (!file) throw new Error(`missing vault file: ${from}`);
+    if (to !== source && this.files.has(to)) throw new Error(`target already exists: ${to}`);
     this.files.delete(source);
     this.files.set(to, file);
   }

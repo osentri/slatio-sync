@@ -312,3 +312,19 @@ export async function saveRecordStore(files: FileStore, store: RecordStore): Pro
   await files.write('records.json', JSON.stringify(store.toJSON()));
 }
 
+
+const deviceKeyName = (appId: string, deviceId: string) => {
+  if (!appId) throw new Error('no app id for device state');
+  return `${appId}/device-key/${deviceId}`;
+};
+
+/** The device's long-term private key: a non-extractable CryptoKey, so it lives in IndexedDB only. Lost storage means pairing again. */
+export async function saveDeviceKey(factory: DeviceDbFactory, appId: string, deviceId: string, key: CryptoKey): Promise<void> {
+  const name = deviceKeyName(appId, deviceId);
+  await writeOne(await openDeviceDb(factory), store => store.put(key, name));
+}
+
+export async function loadDeviceKey(factory: DeviceDbFactory, appId: string, deviceId: string): Promise<CryptoKey | null> {
+  const name = deviceKeyName(appId, deviceId);
+  return await readOne(await openDeviceDb(factory), name) as CryptoKey | null;
+}

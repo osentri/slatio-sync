@@ -49,9 +49,11 @@ A skipped remote file is tried again only when its record changes.
 | Markdown, edits in different places | Merged automatically. |
 | Markdown, same lines changed on two devices | The newer edit stays in the note. The other version is saved as `Note (conflict, <device>, YYYY-MM-DD HH.MM).md`. |
 | Note edited on one device and deleted on another | The note comes back. |
-| Two new files at the same path | Both are kept. |
+| Two new files at the same path, or a paired folder that already has the note | Both are kept. The server's version keeps the name; the local version becomes the conflict copy, whatever the file dates say. |
+| An edit to a note whose server version is over this device's size limit | Your version is renamed to a conflict copy and sent. The large version stays on the server. |
+| Note deleted on another device | The file moves to the vault's `.trash` folder, whatever Obsidian's **Deleted files** setting says. |
 | Two notes whose names differ only in letter case | The second note is renamed to `<name> (case conflict <device>)`. Links are not rewritten. |
-| Which copy keeps the path | The file with the later modified time. Device clocks are not synchronised. |
+| Which copy keeps the path when both sides changed a synced note | The file with the later modified time. Device clocks are not synchronised. |
 
 ## Safety limits
 

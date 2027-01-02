@@ -1,3 +1,4 @@
+import { statusView } from '../src/status-chip.js';
 import { describe, expect, it } from 'vitest';
 import { ago, deriveState, emptyStatus, statusLine, type StatusData, type StatusSnapshot } from '../src/status.js';
 
@@ -74,9 +75,15 @@ describe('statusLine', () => {
 
   it('stopped gives the reason', () => {
     expect(statusLine(snap({ trustReason: 'checkpoint', stoppedReason: 'integrity check failed' }), NOW)).toEqual({
-      title: 'Sync stopped. Your notes are safe.',
-      detail: 'integrity check failed',
+      title: 'Stopped: integrity check failed. Your notes are safe.',
+      detail: '',
     });
+  });
+
+  it('loading hides only an unconfirmed Synced or Waiting', () => {
+    expect(statusLine(snap({ loading: true }), NOW)).toEqual({ title: 'Loading…', detail: '' });
+    expect(statusLine(snap({ loading: true, trustReason: 'checkpoint', stoppedReason: 'x' }), NOW).title).toBe('Stopped: x. Your notes are safe.');
+    expect(statusView('waiting', true)).toMatchObject({ word: 'Checking…', glyph: '', dot: false });
   });
 
   it('off when not paired', () => {

@@ -16,6 +16,15 @@ const TIMEOUT_MS = 5_000;
 const MIN_WRITE_S = 300;
 const DAILY_CAP = 300;
 const MAX_FAILURES = 5;
+// While files wait, the count is kept fresh, up to this many writes a day.
+const PENDING_WRITE_S = 30;
+const PENDING_WRITES_MAX = 200;
+// Keys of the work and wait states with no reason: the flips that the cycle, not the debounce, writes while files wait.
+const PENDING_FLIP = new Set(['work|', 'wait|']);
+const PEERS_EVERY_MS = 300_000;
+const PEERS_MIN_MS = 5_000;
+// A peer report, or a sum that could not be refreshed, older than this no longer counts.
+const PEER_FRESH_MS = 600_000;
 const HOUR_MS = 3_600_000;
 const MARKER_TTL_MS = HOUR_MS;
 const NOTICE_EVERY_MS = 900_000;
@@ -83,7 +92,7 @@ class ChannelTimeout extends Error {
 }
 
 export interface StatusChannelDeps {
-  couch: Pick<CouchClient, 'getDoc' | 'putDoc'>;
+  couch: Pick<CouchClient, 'getDoc' | 'putDoc' | 'docsByPrefix'>;
   deviceId: string;
   vid: Uint8Array;
   /** Raw authority public key, pinned at pairing. */
@@ -97,6 +106,8 @@ export interface StatusChannelDeps {
   read(): ChannelInput;
   files: FileStore;
   onMessages(rows: MessageRow[]): void;
+  /** Files the vault's other devices still have to send, when that number changes. */
+  onPeers?(pending: number): void;
   /** Called once for each security notice, the first time it is shown. */
   onShow?(row: MessageRow): void;
   now?(): number;
@@ -111,8 +122,8 @@ export interface StatusChannelDeps {
 export interface StatusChannel {
   /** Called on every panel update. Starts the 5 s debounce when the state or reason changed. */
   observe(): void;
-  /** Called after a sync cycle. Reads notices when due and writes when the cadence allows. */
-  cycle(): Promise<void>;
+  /** Called after a sync cycle. Reads notices and the other devices' status when due, and writes when the cadence allows. */
+  cycle(options?: { changes?: boolean }): Promise<void>;
   dismiss(id: string): Promise<void>;
   stop(): void;
 }
@@ -143,9 +154,14 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
   let loaded = false;
   let stopped = false;
   let debounce: unknown;
+  let debouncing = false;
   let marker: { at: number; seconds: number | null } | undefined;
   let authority: Promise<CryptoKey> | undefined;
   let messages: MessageRow[] = [];
+  let peersAt: number | null = null;
+  let peersWanted = false;
+  let peerSum = 0;
+  let sumAt = 0;
   const expiry = new Map<string, number>(); // notice id to expiresAt, from the reads of this session
   let chain: Promise<void> = Promise.resolve();
 
@@ -246,6 +262,29 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
     await persist();
   };
 
+  const readPeers = async (at: number): Promise<void> => {
+    if (peersAt !== null && (at - peersAt < PEERS_MIN_MS || !(peersWanted || peerSum > 0 || at - peersAt >= PEERS_EVERY_MS))) return;
+    peersAt = at;
+    peersWanted = false;
+    let sum = 0;
+    try {
+      for (const doc of await deadline(deps.couch.docsByPrefix('st:'))) {
+        if (doc._id === `st:${deps.deviceId}`) continue;
+        try {
+          const peer = await openStatus(plain(doc), deps.vid, (kid) => deps.vaultKey(kid));
+          if (peer.pending > 0 && Math.abs(at - Date.parse(peer.at)) <= PEER_FRESH_MS) sum += peer.pending;
+        } catch (error) { deps.log?.warn('status.peer.ignored', { kind: kindOf(error) }); }
+      }
+      sumAt = at;
+    } catch (error) {
+      deps.log?.warn('status.peers.failed', { kind: kindOf(error) });
+      sum = at - sumAt > PEER_FRESH_MS ? 0 : peerSum;
+    }
+    if (stopped || sum === peerSum) return;
+    peerSum = sum;
+    deps.onPeers?.(sum);
+  };
+
   const send = async (m: Mapped, input: ChannelInput, gen: number): Promise<void> => {
     const kid = deps.activeKid();
     if (!kid) return;
@@ -294,7 +333,12 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
   const writeOnStateChange = async (): Promise<void> => {
     const input = deps.read();
     const m = statusFor(input);
-    if (!m || (saved.written && saved.written.key === `${m.state}|${m.reason ?? ''}`)) return;
+    if (!m) return;
+    const key = `${m.state}|${m.reason ?? ''}`;
+    if (saved.written?.key === key) return;
+    // A work or wait flip while files wait is left to the cycle (PENDING_WRITE_S); ok, attn, stop and any reason are never held.
+    const held = input.pendingCount > 0 && PENDING_FLIP.has(key) && saved.written !== null && PENDING_FLIP.has(saved.written.key) && now() - saved.written.at < PENDING_WRITE_S * 1000;
+    if (held) return;
     if ((await markerSeconds()) === null) return;
     await send(m, input, await checkpointGen());
   };
@@ -306,6 +350,7 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
     const at = now();
     const seconds = await markerSeconds();
     if (seconds === null) return;
+    await readPeers(at);
     if (saved.noticeAt === null || at - saved.noticeAt >= NOTICE_EVERY_MS) {
       saved.noticeAt = at;
       await readNotices(at);
@@ -314,8 +359,12 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
     const fp = fingerprintOf(m, input, gen, ackIds());
     // Idle: an ok device whose content did not change writes nothing.
     if (m.state === 'ok' && fp === saved.written?.fp) return;
-    if (saved.today >= DAILY_CAP) return;
-    if (saved.written && at - saved.written.at < Math.max(MIN_WRITE_S, seconds) * 1000) return;
+    const today = saved.day === dayOf(at) ? saved.today : 0;
+    if (today >= DAILY_CAP) return;
+    // The 30 s gap needs changed content; an unchanged stuck file keeps the normal gap (peers ignore reports older than 10 minutes).
+    const changed = fp !== saved.written?.fp;
+    const gap = input.pendingCount > 0 && changed && today < PENDING_WRITES_MAX ? PENDING_WRITE_S : Math.max(MIN_WRITE_S, seconds);
+    if (saved.written && at - saved.written.at < gap * 1000) return;
     await send(m, input, gen);
   };
 
@@ -328,11 +377,17 @@ export function createStatusChannel(deps: StatusChannelDeps): StatusChannel {
         saved.log = [...saved.log, { at: iso(now())!, state: m.state, reason: m.reason }].slice(-LOG_MAX);
         await persist();
         if (stopped) return;
-        timers.clear(debounce);
-        debounce = timers.set(() => { void queue(writeOnStateChange); }, DEBOUNCE_MS);
+        // A running timer runs on: it writes the state current when it fires, so a flip-flop does not push the first report back.
+        if (debouncing) return;
+        debouncing = true;
+        debounce = timers.set(() => { debouncing = false; debounce = undefined; void queue(writeOnStateChange); }, DEBOUNCE_MS);
       });
     },
-    cycle: () => queue(cycleNow),
+    cycle(options): Promise<void> {
+      // Remembered, so a read held back by the 5 s floor still happens on the next cycle.
+      if (options?.changes) peersWanted = true;
+      return queue(cycleNow);
+    },
     dismiss(id: string): Promise<void> {
       return queue(async () => {
         const exp = expiry.get(id);

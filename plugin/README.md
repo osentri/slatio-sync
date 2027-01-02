@@ -6,7 +6,7 @@ This folder holds the plugin skeleton.
 
 ## Status
 
-- Pre-release. The version is in `manifest.json` at the repository root (0.1.0 at the time of writing).
+- Pre-release. The version is in `manifest.json` at the repository root (0.1.2 at the time of writing).
 - It syncs a vault with a Slatio server: status chip, Slatio Sync panel, settings tab, pairing, push, pull, merge and conflict copies.
 - It is not desktop only (`isDesktopOnly` is `false` in `manifest.json`), so it loads on mobile. Tested on macOS and iPhone; iPad, Windows and Linux are unverified; Android is expected to work but has not been tested yet.
 
@@ -117,19 +117,19 @@ The pull engine brings remote changes into the vault. It works in these steps.
 3. It runs the trust check. A failed check stops the pass.
 4. It writes verified files to the vault.
 
-The plugin follows renames. It writes the file at the new path, then moves the old file to the trash. If you edited the file locally, a rename from another device moves your file to the new name and merges there. This needs a newer record, a free new name and more than a letter-case change.
+The plugin follows renames. It writes the file at the new path, then moves the old file to the trash. If you edited the file locally, a rename from another device moves your file to the new name and merges there. This needs a newer record and a free new name. A rename that changes only letter case respells the file in place, also when the server sends it as a new record plus a delete.
 
 Open editors of a note are saved before the plugin overwrites or trashes it, so unsaved typing counts as a local edit.
 
-Deletes follow your Obsidian Deleted files setting (system trash, `.trash` folder or permanent delete).
+Synced deletes always go to the vault's `.trash` folder, whatever your Obsidian Deleted files setting says.
 
 When a remote rewrite with the same content arrives for a file you deleted locally, your delete stays and is sent to the database.
 
 The plugin records the key id of each synced file. A key change does not look like a local edit.
 
-The pull never advances its sequence past a record that was not applied, held or reported.
+The pull never advances its sequence past a record that was not applied, held or reported. Held records are kept by id, and each pull asks for them again.
 
-Held changes are kept and retried, not dropped. A change is held when you edited the file locally (a text change or the rename above is merged instead), when a name collides with another file, or when a rename is blocked. A remote file that meets a different local file at the same path is held and retried (conflict copies come later). A case-only rename is held unless the vault adapter can rename.
+Held changes are kept and retried, not dropped. A change is held when you edited the file locally (a text change or the rename above is merged instead), when a name collides with another file, or when a rename is blocked. A remote file that meets a different, never synced local file at the same path takes the name; the local file becomes a conflict copy. A case-only rename is held unless the vault adapter can rename.
 
 The pull result reports a retry state, so you can see which changes are still waiting.
 
@@ -204,13 +204,13 @@ If the same lines changed on both sides, the newer edit stays in the note. The o
 
 A note edited on one device and deleted on another comes back.
 
-Two new files at the same path keep both.
+Two new files at the same path keep both; the server's version keeps the name.
 
 The panel and notices show counts only.
 
 ## Device status channel
 
-With a valid Slatio marker (`sm:slatio`, signed by the pinned authority key), the plugin writes one small encrypted status document for this device and reads notices from Slatio. The status holds the state, the reason and counts only: no note paths, titles or content. Writes follow these rules: on a state change after 5 seconds, otherwise after a sync cycle every 300 seconds at most, and never while idle. A manual vault, or one with no or a forged marker, writes nothing and shows nothing.
+With a valid Slatio marker (`sm:slatio`, signed by the pinned authority key), the plugin writes one small encrypted status document for this device and reads notices from Slatio. The status holds the state, the reason and counts only: no note paths, titles or content. Writes follow these rules: on a state change after 5 seconds, otherwise after a sync cycle every 300 seconds at most (every 30 seconds while files wait, up to 200 writes a day), and never while idle. It also reads the other devices' status documents to show how many files they still have to send. A manual vault, or one with no or a forged marker, writes nothing and shows nothing.
 
 The **Messages** area of the panel (from Slatio) shows two kinds of notice with plugin-owned wording: an update available and a maintenance window. Each row has **Dismiss**, and a dismissed message never returns. Notices with a code the plugin does not list yet are never shown. Sync does not depend on the channel: its failures are logged and change nothing else.
 
@@ -220,7 +220,7 @@ Requests time out after 30 seconds. A long-poll gets 10 seconds more than its se
 
 A timeout counts as a network error. The plugin retries it and never raises an alarm.
 
-The plugin reads and writes your vault through Obsidian's own API. Every path is checked first. Deletes go through your trash setting.
+The plugin reads and writes your vault through Obsidian's own API. Every path is checked first. Synced deletes go to the vault's `.trash` folder.
 
 ## Warning
 
@@ -235,7 +235,7 @@ These are accepted risks of this pre-release build.
 - A move made outside Obsidian is seen as a delete and a create. The file gets a new id.
 - The startup scan reads a tracked file only when its mtime or size differs from the last sync. A same-size edit that keeps the mtime and size is missed. This can happen on FAT, exFAT or HFS+ (coarse 1 to 2 second times) and after tools that restore the modified time (`cp -p`, some backups).
 - A pulled file has no recorded mtime and size, so the next start reads it once more.
-- Which copy keeps the path in a conflict is decided by file times (later modified time wins); device clocks are not synchronised.
+- Which copy keeps the path in a conflict on a synced note is decided by file times (later modified time wins); device clocks are not synchronised.
 - An extra record field (`x`) over 1 MiB is dropped from that write, with a warning (`file.drop.x`). The note still uploads, deletes or renames.
 - Extension fields (`x`) of a record are stored in plaintext in the device's IndexedDB records, like paths, not in the vault folder.
 - Audit S8 (open): the pairing floor keeps the checkpoint generation but not the header generation; fixing it needs a format library change.

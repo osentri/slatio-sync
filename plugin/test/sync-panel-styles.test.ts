@@ -14,10 +14,14 @@ const rule = (selector: string): string => {
 describe('styles.css sync panel', () => {
   it('makes the phone panel a bottom sheet with 16 px top corners and the safe-area inset', () => {
     const sheet = rule('.is-phone .modal.slatio-sheet');
-    expect(sheet).toMatch(/border-radius:\s*16px 16px 0 0/);
+    expect(sheet).toMatch(/border-radius:\s*28px 28px 0 0/);
     expect(sheet).toMatch(/bottom:\s*0/);
     expect(sheet).toMatch(/width:\s*100%/);
     expect(sheet).toContain('env(safe-area-inset-bottom)');
+  });
+
+  it('pins the phone sheet to the bottom edge of the modal container', () => {
+    expect(rule('.is-phone .modal.slatio-sheet')).toMatch(/align-self:\s*flex-end/);
   });
 
   it('uses no !important, so the sheet rules are won by specificity', () => {
@@ -49,5 +53,25 @@ describe('styles.css sync panel', () => {
     for (const role of ['ok', 'work', 'warn', 'err', 'off']) {
       expect(bare).toContain(`.slatio-badge[data-role="${role}"] .slatio-glyph`);
     }
+  });
+});
+
+describe('styles.css close button and phone header button', () => {
+  it('leaves room for the Obsidian close button and drops our own', () => {
+    expect(rule('.slatio-panel-head')).toMatch(/padding-right:\s*44px/);
+    expect(css).not.toContain('slatio-close');
+  });
+
+  it('lets the header button grow past Obsidian 44 px width with no background disc', () => {
+    const button = rule('.view-header .slatio-chip.slatio-action');
+    expect(button).toMatch(/width:\s*auto/);
+    expect(button).toMatch(/background:\s*none/);
+    expect(button).toMatch(/max-width:\s*none/);
+  });
+
+  it('gives the header button a 44 px hit area through a pseudo-element and ellipsizes the word', () => {
+    expect(rule('.slatio-chip.slatio-action::before')).toMatch(/min-width:\s*44px[\s\S]*height:\s*44px/);
+    expect(rule('.slatio-action .slatio-word')).toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule('.slatio-action[data-state="synced"][data-checking="false"] .slatio-word')).toMatch(/display:\s*none/);
   });
 });

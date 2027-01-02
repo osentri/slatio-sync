@@ -150,7 +150,7 @@ describe('status channel: cadence', () => {
     await tick(world, 5_000);
     await until(() => statusPuts(world) === 1);
     expect(statusPuts(world)).toBe(1);
-    world.input = snap({ state: 'waiting', pendingCount: 3 });
+    world.input = snap({ state: 'waiting', transient: true });
     await tick(world, 10_000);
     await world.channel!.cycle();
     expect(statusPuts(world)).toBe(1 + 0);
@@ -204,7 +204,7 @@ describe('status channel: failures never change sync', () => {
     // Another writer creates the document between our read and our PUT: the PUT gets a 409.
     let raced = false;
     world.couch.faults.failNext(1, '500', req => {
-      if (req.method === 'PUT' && req.url.includes('st%3A') && !raced) { raced = true; world.couch.replayOld(`st:${DEV}`, { _id: `st:${DEV}`, t: 'st', v: 1, kid: KID, n: 'x', ct: 'x' }); }
+      if (req.method === 'PUT' && req.url.includes('/st%3A') && !raced) { raced = true; world.couch.replayOld(`st:${DEV}`, { _id: `st:${DEV}`, t: 'st', v: 1, kid: KID, n: 'x', ct: 'x' }); }
       return false;
     });
     world.channel!.observe();
@@ -217,7 +217,7 @@ describe('status channel: failures never change sync', () => {
 
   it('a 500 is dropped and the next cycle sends fresh state', async () => {
     const world = await fixture();
-    world.couch.faults.failNext(1, '500', req => req.method === 'PUT' && req.url.includes('st%3A'));
+    world.couch.faults.failNext(1, '500', req => req.method === 'PUT' && req.url.includes('/st%3A'));
     world.channel!.observe();
     await tick(world, 5_000);
     expect(statusDoc(world)).toBeUndefined();
@@ -229,7 +229,7 @@ describe('status channel: failures never change sync', () => {
 
   it('a hung write gives up after 5 s', async () => {
     const world = await fixture();
-    world.couch.faults.failNext(1, 'timeout', req => req.method === 'PUT' && req.url.includes('st%3A'));
+    world.couch.faults.failNext(1, 'timeout', req => req.method === 'PUT' && req.url.includes('/st%3A'));
     world.channel!.observe();
     await tick(world, 10_000);
     await until(() => statusPuts(world) === 1);
@@ -240,7 +240,7 @@ describe('status channel: failures never change sync', () => {
 
   it('after five failures there is one attempt an hour', async () => {
     const world = await fixture();
-    world.couch.faults.failNext(5, '500', req => req.method === 'PUT' && req.url.includes('st%3A'));
+    world.couch.faults.failNext(5, '500', req => req.method === 'PUT' && req.url.includes('/st%3A'));
     for (let i = 0; i < 5; i++) {
       world.input = snap({ state: i % 2 ? 'synced' : 'attention' });
       world.channel!.observe();
@@ -422,7 +422,7 @@ describe("status channel: seq from the device's own status document", () => {
     const raced = await sealed(20000);
     let done = false;
     world.couch.faults.failNext(1, '500', req => {
-      if (req.method === 'PUT' && req.url.includes('st%3A') && !done) { done = true; world.couch.replayOld(`st:${DEV}`, { ...raced }); }
+      if (req.method === 'PUT' && req.url.includes('/st%3A') && !done) { done = true; world.couch.replayOld(`st:${DEV}`, { ...raced }); }
       return false;
     });
     await writeOnce(world, 2);
@@ -451,7 +451,7 @@ describe("status channel: seq from the device's own status document", () => {
     let done = false;
     // Another writer stores seq 500 between our read and our PUT.
     world.couch.faults.failNext(1, '500', req => {
-      if (req.method === 'PUT' && req.url.includes('st%3A') && !done) { done = true; world.couch.replayOld(`st:${DEV}`, { ...raced }); }
+      if (req.method === 'PUT' && req.url.includes('/st%3A') && !done) { done = true; world.couch.replayOld(`st:${DEV}`, { ...raced }); }
       return false;
     });
     await writeOnce(world, 2);
@@ -461,7 +461,7 @@ describe("status channel: seq from the device's own status document", () => {
   it('a failed read backs off like a failed write: no read each cycle for an hour', async () => {
     const world = await fixture();
     const reads = () => world.couch.calls.filter(c => c.method === 'GET' && c.path.startsWith(`/${DB}/st%3A`)).length;
-    world.couch.faults.failNext(5, '500', req => req.method === 'GET' && req.url.includes('st%3A'));
+    world.couch.faults.failNext(5, '500', req => req.method === 'GET' && req.url.includes('/st%3A'));
     for (let i = 0; i < 5; i++) await world.channel!.cycle();
     expect(reads()).toBe(5);
     await world.channel!.cycle();
@@ -475,7 +475,7 @@ describe("status channel: seq from the device's own status document", () => {
   it('a stop during the read means no PUT', async () => {
     const world = await fixture();
     world.couch.faults.failNext(1, '500', req => {
-      if (req.method === 'GET' && req.url.includes('st%3A')) world.channel!.stop();
+      if (req.method === 'GET' && req.url.includes('/st%3A')) world.channel!.stop();
       return false;
     });
     await world.channel!.cycle();
@@ -498,7 +498,7 @@ describe("status channel: seq from the device's own status document", () => {
   it('a failed read writes nothing, then retries on the next cycle', async () => {
     const world = await fixture();
     world.couch.replayOld(`st:${DEV}`, await sealed(412));
-    world.couch.faults.failNext(1, '500', req => req.method === 'GET' && req.url.includes('st%3A'));
+    world.couch.faults.failNext(1, '500', req => req.method === 'GET' && req.url.includes('/st%3A'));
     world.channel!.observe();
     await tick(world, 5_000);
     expect(statusPuts(world)).toBe(0);
@@ -632,5 +632,204 @@ describe('status channel: bounds, stop and marker backoff', () => {
     await tick(world, 6 * 24 * 60 * MIN);
     await world.channel!.cycle();
     expect(JSON.parse(world.files.files.get(CHANNEL_FILE)!).shown).toEqual([]);
+  });
+});
+
+describe('status channel: other devices and fresh count', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const peerId = (n: number) => b32(Uint8Array.from([n, ...Array(15).fill(2)]));
+  async function peer(world: World, n: number, pending: number, ageMs = 0) {
+    const doc = await sealStatus(KEY, VID, KID, {
+      v: 1, dev: peerId(n), client: 'obsidian-plugin', plugin: '0.3.0', platform: 'ios', at: new Date(world.now - ageMs).toISOString(), state: 'work', reason: null,
+      lastPullAt: null, lastPushAt: null, checkpointGen: 0, pending, conflicts: 0, brakeFiles: 0, skippedLarge: 0, ack: [], log: [], seq: 1,
+    });
+    world.couch.replayOld(`st:${peerId(n)}`, { ...doc });
+  }
+  const listReads = (world: World) => world.couch.calls.filter(c => c.method === 'GET' && c.path.startsWith(`/${DB}/_all_docs`)).length;
+  async function watching() {
+    const world = await fixture();
+    const seen: number[] = [];
+    const warn = vi.fn();
+    world.channel = channelOn(world, { onPeers: n => seen.push(n), log: { warn } });
+    return { world, seen, warn };
+  }
+
+  it('sums the other devices, skips its own, a skewed clock and a bad document', async () => {
+    const { world, seen, warn } = await watching();
+    await peer(world, 1, 3);
+    await peer(world, 2, 4, 9 * MIN);
+    await peer(world, 3, 100, 11 * MIN);
+    await peer(world, 4, 100, -11 * MIN);
+    world.couch.replayOld(`st:${peerId(5)}`, { t: 'st', v: 1, kid: KID, n: 'x', ct: 'x' });
+    // Our own document, written by an earlier session with files waiting.
+    const own = await sealStatus(KEY, VID, KID, { v: 1, dev: DEV, client: 'obsidian-plugin', plugin: '0.3.0', platform: 'desktop', at: new Date(world.now).toISOString(), state: 'wait', reason: null, lastPullAt: null, lastPushAt: null, checkpointGen: 0, pending: 50, conflicts: 0, brakeFiles: 0, skippedLarge: 0, ack: [], log: [], seq: 1 });
+    world.couch.replayOld(`st:${DEV}`, { ...own });
+    await world.channel!.cycle();
+    expect(seen).toEqual([7]);
+    expect(warn).toHaveBeenCalledWith('status.peer.ignored', expect.any(Object));
+  });
+
+  it('reads on the first cycle, on changes, while a sum is open, or after 5 minutes, never within 5 s', async () => {
+    const { world, seen } = await watching();
+    await world.channel!.cycle();
+    expect(listReads(world)).toBe(1);
+    await tick(world, 60_000);
+    await world.channel!.cycle();
+    expect(listReads(world)).toBe(1);
+    await world.channel!.cycle({ changes: true });
+    expect(listReads(world)).toBe(2);
+    await peer(world, 1, 2);
+    await tick(world, 4_000);
+    await world.channel!.cycle({ changes: true });
+    expect(listReads(world)).toBe(2);
+    await tick(world, 1_000);
+    await world.channel!.cycle();
+    expect(listReads(world)).toBe(3);
+    await tick(world, 5_000);
+    await world.channel!.cycle();
+    expect(listReads(world)).toBe(4);
+    expect(seen).toEqual([2]);
+    await peer(world, 1, 0);
+    await tick(world, 5_000);
+    await world.channel!.cycle();
+    expect(seen).toEqual([2, 0]);
+    await tick(world, 5 * MIN);
+    await world.channel!.cycle();
+    expect(listReads(world)).toBe(6);
+  });
+
+  it('a failed read keeps the sum for 10 minutes, then drops it, and never blocks the write', async () => {
+    const { world, seen } = await watching();
+    await peer(world, 1, 2);
+    await world.channel!.cycle();
+    world.couch.faults.failNext(100, '500', req => req.url.includes('_all_docs'));
+    world.input = snap({ pendingCount: 1, state: 'waiting' });
+    await tick(world, 9 * MIN);
+    await world.channel!.cycle();
+    expect(seen).toEqual([2]);
+    expect(statusPuts(world)).toBe(2);
+    await tick(world, 2 * MIN);
+    await world.channel!.cycle();
+    expect(seen).toEqual([2, 0]);
+    // The peer sum is not ours to write, so unchanged content keeps the 300 s gap (no 30 s write).
+    expect(statusPuts(world)).toBe(2);
+    await tick(world, 3 * MIN);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(3);
+  });
+
+  it('writes every 30 s while files wait, every 300 s otherwise and from 200 writes a day', async () => {
+    const world = await fixture();
+    world.input = snap({ state: 'waiting', pendingCount: 5 });
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(1);
+    await tick(world, 29_000);
+    world.input = snap({ state: 'waiting', pendingCount: 4 });
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(1);
+    await tick(world, 1_000);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(2);
+
+    // Without waiting files the 300 s gap holds.
+    world.input = snap({ state: 'attention', pendingCount: 0, transient: true });
+    await tick(world, 30_000);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(2);
+    world.channel!.stop();
+
+    const capped = JSON.parse(world.files.files.get(CHANNEL_FILE)!);
+    world.files.files.set(CHANNEL_FILE, JSON.stringify({ ...capped, today: 200 }));
+    world.channel = channelOn(world);
+    world.input = snap({ state: 'waiting', pendingCount: 3 });
+    await tick(world, 60_000);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(2);
+    await tick(world, 4 * MIN);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(3);
+  });
+
+  it('the count going from 1 to 0 writes the final ok about 5 s later', async () => {
+    const world = await fixture();
+    world.input = snap({ state: 'waiting', pendingCount: 1 });
+    world.channel!.observe();
+    await tick(world, 5_000);
+    await until(() => statusPuts(world) === 1);
+    world.input = snap({ state: 'synced', pendingCount: 0 });
+    world.channel!.observe();
+    await tick(world, 5_000);
+    await until(() => statusPuts(world) === 2);
+    expect((await openStatus(withoutRev(statusDoc(world)!), VID, () => KEY))).toMatchObject({ state: 'ok', pending: 0 });
+  });
+});
+
+describe('status channel: pending writes and flips', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a stuck file with unchanged content writes at 0 s and 300 s, not at 30 s', async () => {
+    const world = await fixture();
+    world.input = snap({ state: 'waiting', pendingCount: 1 });
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(1);
+    await tick(world, 30_000);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(1);
+    await tick(world, 270_000);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(2);
+  });
+
+  it('a changing count writes at 30 s, not at 10 s', async () => {
+    const world = await fixture();
+    world.input = snap({ state: 'waiting', pendingCount: 1 });
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(1);
+    await tick(world, 10_000);
+    world.input = snap({ state: 'waiting', pendingCount: 2 });
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(1);
+    await tick(world, 20_000);
+    await world.channel!.cycle();
+    expect(statusPuts(world)).toBe(2);
+  });
+
+  it('flapping work and wait with files waiting: first report at 5 s, no second write before 35 s, then ok within 5 s', async () => {
+    const world = await fixture();
+    const flip = (i: number) => snap({ state: i % 2 ? 'syncing' : 'waiting', pendingCount: 3 });
+    world.input = flip(0);
+    world.channel!.observe();
+    for (let i = 1; i <= 16; i++) { world.input = flip(i); world.channel!.observe(); await tick(world, 300); }
+    expect(statusPuts(world)).toBe(0); // now 4.8 s
+    world.input = flip(17); world.channel!.observe(); await tick(world, 300); // now 5.1 s
+    await until(() => statusPuts(world) === 1);
+    expect(statusPuts(world)).toBe(1);
+    for (let i = 18; i <= 116; i++) { world.input = flip(i); world.channel!.observe(); await tick(world, 300); }
+    expect(statusPuts(world)).toBe(1); // now 34.8 s
+    world.input = snap({ state: 'synced', pendingCount: 0 });
+    world.channel!.observe();
+    await tick(world, 5_000);
+    await until(() => statusPuts(world) === 2);
+    expect(await openStatus(withoutRev(statusDoc(world)!), VID, () => KEY)).toMatchObject({ state: 'ok', pending: 0 });
+  });
+
+  it('ok, work, ok: each change is written and the final ok is written', async () => {
+    const world = await fixture();
+    world.input = snap({ state: 'synced', pendingCount: 0 });
+    world.channel!.observe();
+    await tick(world, 5_000);
+    await until(() => statusPuts(world) === 1);
+    world.input = snap({ state: 'syncing', pendingCount: 2 });
+    world.channel!.observe();
+    await tick(world, 5_000);
+    await until(() => statusPuts(world) === 2);
+    expect(await openStatus(withoutRev(statusDoc(world)!), VID, () => KEY)).toMatchObject({ state: 'work' });
+    world.input = snap({ state: 'synced', pendingCount: 0 });
+    world.channel!.observe();
+    await tick(world, 5_000);
+    await until(() => statusPuts(world) === 3);
+    expect(await openStatus(withoutRev(statusDoc(world)!), VID, () => KEY)).toMatchObject({ state: 'ok' });
   });
 });

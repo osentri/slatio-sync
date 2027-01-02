@@ -26,7 +26,7 @@ async function fixture(options: { state?: string; tamper?: boolean; expMs?: numb
     if (req.url.endsWith('/reveal')) {
       if (options.revealStatus !== undefined) return { status: options.revealStatus, json: options.revealJson ?? {} };
       const body = JSON.parse(req.body), dpk = fromB64u(body.dpk), spk = await exportPublicRaw(server.publicKey);
-      const commit = await pairCommit({ token, dpk, nd: fromB64u(body.nd), name: claim.name, platform: claim.platform, ovid: claim.ovid, ovname: claim.ovname });
+      const commit = await pairCommit({ token, dpk, nd: fromB64u(body.nd), name: claim.name, platform: claim.platform, lpk: claim.lpk, ovid: claim.ovid, ovname: claim.ovname });
       expect(body.t).toBe(claim.t);
       expect(body.sid).toBe(b64u(sid));
       expect(b64u(commit)).toBe(claim.c);
@@ -56,9 +56,10 @@ async function fixture(options: { state?: string; tamper?: boolean; expMs?: numb
     }
     throw new Error('unexpected request');
   };
-  const store = { setSecret: (name: string, value: string) => { stored.push([name,value]); return { ok: true }; }, rollbackSecret: (name: string) => { cleared.push(name); }, saveSettings: (s: any) => settings.push(s), seedRemembered: (f: any) => remembered.push(f) };
+  const deviceKeys: unknown[] = [];
+  const store = { saveDeviceKey: (id: string, key: unknown) => { deviceKeys.push([id, key]); }, setSecret: (name: string, value: string) => { stored.push([name,value]); return { ok: true }; }, rollbackSecret: (name: string) => { cleared.push(name); }, saveSettings: (s: any) => settings.push(s), seedRemembered: (f: any) => remembered.push(f) };
   const deps = (overrides: any = {}) => ({ link, deviceName: 'Test device', platform: 'macos' as const, http, confirmHost: async () => true, showCode: (s: string) => shown.push(s), alreadyPaired: () => false, obsidianVaultName: () => 'Test vault', store, now: () => now, sleep: async (ms: number, signal?: AbortSignal) => { sleeps.push(ms); if (signal?.aborted) throw new Error('aborted'); now += ms; }, ...overrides });
-  return { deps, requests, stored, cleared, settings, remembered, shown, sleeps, advance: (ms: number) => { now += ms; }, link, bundle, token, server, getSession: () => session };
+  return { deps, deviceKeys, requests, stored, cleared, settings, remembered, shown, sleeps, advance: (ms: number) => { now += ms; }, link, bundle, token, server, getSession: () => session };
 }
 
 describe('pair client', () => {
@@ -70,6 +71,9 @@ describe('pair client', () => {
     expect(f.stored).toEqual([['vaultKeys', JSON.stringify(f.bundle.keys)], ['authorityPublic', f.bundle.authorityPublic], ['password', f.bundle.couch.password]]);
     expect(f.settings).toEqual([{ slatioUrl: 'https://slatio.test', vaultId: f.bundle.vid, couchUrl: f.bundle.couch.url, database: f.bundle.couch.db, user: f.bundle.couch.user, deviceId: f.bundle.deviceId, deviceName: 'Test device', vaultName: f.bundle.vaultName, activeKid: f.bundle.activeKid, ovid: f.bundle.ovid }]);
     expect(f.remembered).toEqual([floor]);
+    // The long-term key: its public half is claimed (and committed), its private half is stored non-extractable.
+    expect(fromB64u(JSON.parse(f.requests[0].body).lpk)).toHaveLength(65);
+    expect(f.deviceKeys).toEqual([[f.bundle.deviceId, expect.objectContaining({ type: 'private', extractable: false })]]);
     expect(f.requests.at(-1).url).toBe('https://slatio.test/sync/pair/ack');
     expect(f.requests.filter((r: any) => r.url.endsWith('/claim'))).toHaveLength(1);
   });
@@ -328,7 +332,7 @@ describe('pair client', () => {
     expect(result).toEqual({ ok: true, binding: 'kept' });
     expect(order).toEqual(['claim', 'reveal', 'code', 'result', 'ack']);
     const claim = JSON.parse(f.requests[0].body), reveal = JSON.parse(f.requests[1].body);
-    expect(Object.keys(claim).sort()).toEqual(['c', 'name', 'ovid', 'ovname', 'platform', 'pv', 't']);
+    expect(Object.keys(claim).sort()).toEqual(['c', 'lpk', 'name', 'ovid', 'ovname', 'platform', 'pv', 't']);
     expect(claim.pv).toBe(2);
     expect(fromB64u(claim.c)).toHaveLength(32);
     expect(JSON.stringify(claim)).not.toContain(reveal.dpk);

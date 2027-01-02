@@ -1,8 +1,6 @@
 # Install Slatio Sync
 
-Install Slatio Sync from Obsidian's Community plugins, or copy three release files into your vault.
-
-Slatio Sync is not yet listed in Community plugins. Until it is listed, [install by copying files](#install-by-copying-files).
+Install Slatio Sync from Obsidian's Community plugins. You can also copy three release files into your vault.
 
 ## Requirements
 
@@ -11,12 +9,14 @@ Slatio Sync is not yet listed in Community plugins. Until it is listed, [install
 
 ## Install from Community plugins
 
-These steps work only after Slatio Sync is listed.
-
 1. Open Settings, then Community plugins. Turn off Restricted mode.
 2. Select **Browse**. Search for **Slatio Sync**.
 3. Select **Install**, then **Enable**.
 4. Check that the **Slatio Sync** ribbon icon appears.
+
+### Move from BRAT
+
+If you installed Slatio Sync with BRAT, remove it from BRAT first. Then install it from Community plugins as above. The plugin docs do not say whether this keeps your pairing. If sync asks you to pair the device again, do so.
 
 ## Install by copying files
 

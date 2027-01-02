@@ -11,7 +11,7 @@ function fakeApp() {
   const calls: string[] = [];
   const fileManager = {
     async trashFile(file: { path: string }) {
-      calls.push(`trash:${file.path}`);
+      calls.push(`trash-by-setting:${file.path}`);
       files.delete(file.path);
     },
     async renameFile(file: { path: string }, to: string) {
@@ -22,6 +22,7 @@ function fakeApp() {
     },
   };
   const adapter = {
+    async trashLocal(path: string) { calls.push(`trash:${path}`); if (!files.delete(path)) throw new Error(`ENOENT: ${path}`); },
     async exists(path: string) { calls.push(`exists:${path}`); return files.has(path) || folders.has(path); },
     async readBinary(path: string) { calls.push(`read:${path}`); return files.get(path)!.slice().buffer; },
     async stat(path: string) { calls.push(`stat:${path}`); return files.has(path) ? { mtime: 4321, size: files.get(path)!.length } : null; },
@@ -86,13 +87,24 @@ describe('obsidianVaultIO', () => {
     expect(calls.filter(call => call.startsWith('vault-rename:') || call.startsWith('rename:'))).toEqual(['vault-rename:Plan.md:Plan (case conflict d).md']);
   });
 
-  it('trashes through fileManager and ignores missing paths', async () => {
+  // CA-09 (D151): Obsidian's "Deleted files" setting can be "Permanently delete". CA-27: Obsidian may not have indexed the file yet.
+  it('moves a synced delete to .trash whatever the setting, also when the file is not indexed', async () => {
+    const { app, files, calls } = fakeApp();
+    app.vault.getAbstractFileByPath = () => null;
+    app.vault.getFiles = () => [];
+    files.set('new.md', new Uint8Array([1]));
+    await obsidianVaultIO(app).trash('new.md');
+    expect(files.has('new.md')).toBe(false);
+    expect(calls.filter(call => call.startsWith('trash'))).toEqual(['trash:new.md']);
+  });
+
+  it('trashes to .trash and ignores missing paths', async () => {
     const { app, files, calls } = fakeApp();
     const io = obsidianVaultIO(app);
     files.set('a.md', new Uint8Array([1]));
     await io.trash('a.md');
     await io.trash('missing.md');
-    expect(calls).toContain('trash:a.md');
+    expect(calls.filter(call => call.startsWith('trash'))).toEqual(['trash:a.md']);
     expect(calls).not.toContain('delete');
     expect(calls.some(call => call.startsWith('remove:'))).toBe(false);
     expect(files.has('a.md')).toBe(false);
@@ -129,7 +141,7 @@ describe('obsidianVaultIO', () => {
     const adapter = new ObsidianAdapterFake({ caseInsensitive: true });
     adapter.files.set('Notes/Old.md', 'body');
     const app = {
-      vault: { adapter, getAbstractFileByPath: (path: string) => (adapter.files.has(path) ? { path } : null) },
+      vault: { adapter, getFiles: () => [...adapter.files.keys()].map(path => ({ path })), getAbstractFileByPath: (path: string) => (adapter.files.has(path) ? { path } : null) },
       fileManager: { renameFile: (file: { path: string }, to: string) => adapter.rename(file.path, to) },
     } as unknown as App;
     const io = obsidianVaultIO(app);
@@ -137,6 +149,17 @@ describe('obsidianVaultIO', () => {
     expect([...adapter.files.keys()]).toEqual(['Notes/old.md']);
     adapter.files.set('other.md', 'x');
     await expect(io.rename!('other.md', 'notes/OLD.md')).rejects.toThrow(/target already exists/);
+  });
+  it('refuses a case-only rename onto another file on a case-sensitive disk, indexed or not', async () => {
+    const { app, files } = fakeApp();
+    const io = obsidianVaultIO(app);
+    files.set('plan.md', new Uint8Array([1]));
+    files.set('Plan.md', new Uint8Array([2]));
+    await expect(io.rename!('plan.md', 'Plan.md')).rejects.toThrow(/target already exists/);
+    app.vault.getAbstractFileByPath = (path: string) => (path === 'plan.md' ? { path } as never : null);
+    app.vault.getFiles = () => [];
+    await expect(io.rename!('plan.md', 'Plan.md')).rejects.toThrow(/target already exists/);
+    expect([...files.values()]).toEqual([new Uint8Array([1]), new Uint8Array([2])]);
   });
 });
 

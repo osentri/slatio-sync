@@ -2,7 +2,7 @@
 
 Slatio Sync keeps an Obsidian vault in sync with a Slatio server. This guide covers the plugin only. Read the pages in this order:
 
-1. [Install Slatio Sync](install.md): install from Community plugins once listed, or copy the plugin files.
+1. [Install Slatio Sync](install.md): install from Community plugins, or copy the plugin files.
 2. [Set up sync](setup.md): pair the vault with a Slatio server.
 3. [Back up and restore](backup-restore.md): protect your notes and recover after a bad sync.
 4. [Limits](limits.md): platforms, size limits, conflict rules and known issues.
@@ -16,12 +16,11 @@ Slatio Sync keeps an Obsidian vault in sync with a Slatio server. This guide cov
 
 ## Availability
 
-- Slatio Sync is not yet in the Obsidian community plugin store.
-- Until it is listed, install from the release files. See [Install Slatio Sync](install.md).
+- Slatio Sync is in the Obsidian Community plugins store. Install it from there, or from the release files. See [Install Slatio Sync](install.md).
 
 ## Version
 
-This guide matches Slatio Sync version 0.1.0.
+This guide matches Slatio Sync version 0.3.0.
 
 ## Verified against
 

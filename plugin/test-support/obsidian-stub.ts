@@ -22,6 +22,7 @@ export class Notice {}
 export class TFile {}
 export class TFolder {}
 export class TextFileView {}
+export class FileView {}
 export class ButtonComponent {}
 export class ToggleComponent {}
 export function setIcon(): void {}

@@ -311,7 +311,7 @@ describe('PullEngine', () => {
     expect(result.status).toBe('retry');
     expect(result.retry).toEqual([acceptedFid]);
     expect(result.heldReasons?.[acceptedFid]).toBe('dropped-unaccounted');
-    expect(saved.at(-1)?.seq).toBe(4);
+    expect(saved.at(-1)).toMatchObject({ seq: '5-next', held: [acceptedFid] });
   });
 
   it('restores a locally deleted renamed note only when remote content changed', async () => {
@@ -340,10 +340,11 @@ describe('PullEngine', () => {
     const { engine, current } = setup({ docs: [item.doc], io: backing.io,
       clientDocs: ids => ids.map(id => id === item.chunk?._id ? item.chunk! : null) });
     expect(await engine.pull()).toMatchObject({ status: 'ok', conflicts: [item.path] });
-    expect(backing.files.get(item.path)).toEqual(local);
+    // CA-04 (D149): the server's version keeps the name of a note never synced here.
+    expect(backing.files.get(item.path)).toEqual(item.bytes);
     expect(current.files[item.fid]?.rev).toBe(item.doc._rev);
     const copy = [...backing.files.keys()].find(path => path.startsWith('notes/new (conflict, device slat, ') && path.endsWith('.md'))!;
-    expect(backing.files.get(copy)).toEqual(item.bytes);
+    expect(backing.files.get(copy)).toEqual(local);
 
     const same = fakeIO({ [item.path]: item.bytes });
     const adopted = setup({ docs: [item.doc], io: same.io,
@@ -377,7 +378,7 @@ describe('PullEngine', () => {
     const copy = [...backing.files.keys()].find(candidate => candidate.startsWith('notes/') && candidate.endsWith('.md') && candidate !== path)!;
     expect(new TextEncoder().encode(copy).length).toBeLessThanOrEqual(1024);
     expect(new TextEncoder().encode(copy.slice(copy.lastIndexOf('/') + 1)).length).toBeLessThanOrEqual(255);
-    expect(backing.files.get(copy)).toEqual(item.bytes);
+    expect(backing.files.get(copy)).toEqual(local);
   });
 
   it('conflicts when the base is missing, merges JSON keys, and copies binary records', async () => {
@@ -554,7 +555,8 @@ describe('PullEngine', () => {
       clientDocs: ids => ids.map(id => id === item.chunk?._id ? item.chunk! : null) });
     expect(await held.engine.pull()).toMatchObject({ status: 'ok', conflicts: [item.path] });
     expect(held.current.seq).toBe('1-abc');
-    expect(different.files.get(item.path)).toEqual(new TextEncoder().encode('local bytes'));
+    expect(different.files.get(item.path)).toEqual(item.bytes);
+    expect([...different.files.values()]).toContainEqual(new TextEncoder().encode('local bytes'));
 
     const same = fakeIO({ [item.path]: item.bytes });
     const adopted = setup({ docs: [item.doc], io: same.io,
@@ -1074,7 +1076,7 @@ describe('PullEngine', () => {
   });
 
   // Audit F-04: a read error on one tracked file holds that record; it is not an integrity alarm.
-  it('holds the record and keeps the old sequence when a vault read throws', async () => {
+  it('holds the record by id when a vault read throws', async () => {
     const item = await remote(1, 'notes/a.md', 'remote');
     const baseBytes = new TextEncoder().encode('base');
     const backing = fakeIO({ [item.path]: baseBytes });
@@ -1084,8 +1086,8 @@ describe('PullEngine', () => {
     const { engine, saved, current } = setup({ docs: [item.doc], io, state, trust });
     expect(await engine.pull()).toMatchObject({ status: 'retry', written: 0, heldReasons: { [item.fid]: 'local-io-failed' } });
     expect(alarms).toEqual([]);
-    expect(current.seq).toBe('old-seq');
-    expect(saved.at(-1)?.seq).toBe('old-seq');
+    expect(current).toMatchObject({ seq: '1-abc', held: [item.fid] });
+    expect(saved.at(-1)?.files[item.fid]?.rev).toBe('1-old');
   });
 
   it('does not write another candidate after an alarm is latched mid-pass', async () => {
@@ -1376,7 +1378,7 @@ describe('PullEngine', () => {
     expect(setupResult.saved).toEqual([]);
   });
 
-  it('keeps the old sequence on a missing chunk while writing other files', async () => {
+  it('holds a record with a missing chunk by id while writing other files', async () => {
     const files = await Promise.all([1, 2].map(i => remote(i, `notes/${i}.md`, `file ${i}`)));
     const store = new RecordStore();
     const io = fakeIO();
@@ -1386,14 +1388,15 @@ describe('PullEngine', () => {
       clientDocs: ids => ids.map(id => id === files[0]!.chunk!._id && missing ? null : files.find(f => f.chunk?._id === id)?.chunk ?? null) });
     const result = await engine.pull();
     expect(result).toMatchObject({ status: 'retry', written: 1, retry: [files[0]!.fid] });
-    expect(saved.at(-1)?.seq).toBe(0);
+    expect(saved.at(-1)).toMatchObject({ seq: '1-abc', held: [files[0]!.fid] });
     expect(saved.at(-1)?.files[files[1]!.fid]?.path).toBe(files[1]!.path);
     missing = false;
     expect(await engine.pull()).toMatchObject({ status: 'ok', written: 1, retry: [] });
     expect(saved.at(-1)?.seq).toBe('1-abc');
+    expect(saved.at(-1)?.held).toBeUndefined();
   });
 
-  it('keeps the old sequence for an uncovered retiring record, then applies it when a checkpoint lists it', async () => {
+  it('holds an uncovered retiring record by id, then applies it when a checkpoint lists it', async () => {
     const item = await remote(1, 'notes/a.md', 'data');
     const retiringHeader = { ...header, keys: [{ kid: 'v1', state: 'retiring' as const }, { kid: 'v2', state: 'active' as const }] };
     let covered = false;
@@ -1411,14 +1414,14 @@ describe('PullEngine', () => {
     });
     const first = await engine.pull();
     expect(first).toMatchObject({ status: 'retry', written: 0, retry: [item.fid] });
-    expect(current.seq).toBe(0);
+    expect(current).toMatchObject({ seq: '2-abc', held: [item.fid] });
     covered = true;
     expect(await engine.pull()).toMatchObject({ status: 'ok', written: 1 });
     expect(io.files.get(item.path)).toEqual(item.bytes);
     expect(saved.at(-1)?.seq).toBe('2-abc');
   });
 
-  it('saves completed files at the old sequence when a later candidate hits a transient error', async () => {
+  it('saves completed files and holds a later candidate that hits a transient error', async () => {
     const first = await remote(1, 'notes/1.md', 'first');
     const second = await remote(2, 'notes/2.md', 'second');
     const updated = await remote(1, 'notes/1.md', 'updated', 2);
@@ -1432,7 +1435,7 @@ describe('PullEngine', () => {
       }) });
     // Audit F-07: one transient fetch holds that file; the pass completes as retry.
     expect(await engine.pull()).toMatchObject({ status: 'retry', written: 1, heldReasons: { [second.fid]: 'fetch-transient' } });
-    expect(current.seq).toBe(0);
+    expect(current).toMatchObject({ seq: '1-abc', held: [second.fid] });
     expect(saved.at(-1)?.files[first.fid]?.path).toBe(first.path);
     phase = 1;
     const { engine: later } = setup({ docs: [updated.doc], io: io.io, state: current,

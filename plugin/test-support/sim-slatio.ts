@@ -1,5 +1,6 @@
 import { buildCheckpointParts, entryDigest, openPart, type PreviousCheckpoint } from '../../packages/sync-format/src/checkpoint.js';
 import { openChunk, sealFileChunks } from '../../packages/sync-format/src/chunks.js';
+import { wrapForDevice } from '../../packages/sync-format/src/keywrap.js';
 import { b32, b64u, fromB32 } from '../../packages/sync-format/src/encoding.js';
 import type { Doc } from '../../packages/sync-format/src/envelope.js';
 import { deriveKeySet, exportPublicRaw, generateAuthorityKey, newVaultId, newVaultKey, type KeySet } from '../../packages/sync-format/src/keys.js';
@@ -82,11 +83,56 @@ export class SimSlatio {
     this.vaultKeys.set(nextKid, nextKey);
     this.keySets.set(nextKid, await deriveKeySet(nextKey, fromB32(this.vid), nextKid));
     this.header = this.makeHeader(this.header.gen + 1, [
-      ...this.header.keys.map(key => ({ ...key, state: 'retiring' as const })),
+      ...this.header.keys.map(key => ({ ...key, state: key.state === 'retired' ? 'retired' as const : 'retiring' as const })),
       { kid: nextKid, state: 'active' },
     ]);
     const docs = this.fake.snapshot();
     await this.put(await signHeader(this.authority.privateKey, this.header), docs['vault:header']);
+  }
+
+  /** Device removal, step 1 and 2: wraps of the next key for the remaining devices, then the guard. Header unchanged. */
+  async prepareRemoval(devices: Array<{ deviceId: string; publicRaw: Uint8Array }>): Promise<void> {
+    const priorKid = activeKid(this.header);
+    const nextKid = `v${Number(priorKid.slice(1)) + 1}`;
+    const nextKey = newVaultKey();
+    this.vaultKeys.set(nextKid, nextKey);
+    this.keySets.set(nextKid, await deriveKeySet(nextKey, fromB32(this.vid), nextKid));
+    for (const device of devices) await this.put(await wrapForDevice(fromB32(this.vid), nextKid, nextKey, device.deviceId, device.publicRaw));
+    this.fake.guard = (id, doc) => /^[fc]:/.test(id) && doc.kid === priorKid;
+  }
+
+  /** Step 3: the signed header with the prepared key active. */
+  async commitRemoval(): Promise<void> {
+    const nextKid = [...this.vaultKeys.keys()].at(-1)!;
+    this.header = this.makeHeader(this.header.gen + 1, [
+      ...this.header.keys.map(key => ({ ...key, state: key.state === 'retired' ? 'retired' as const : 'retiring' as const })),
+      { kid: nextKid, state: 'active' },
+    ]);
+    await this.put(await signHeader(this.authority.privateKey, this.header), this.fake.snapshot()['vault:header']);
+  }
+
+  /** Steps 4 to 6: checkpoint, rewrite every record under the active key at g + 1, retire the old key. */
+  async finishRemoval(): Promise<void> {
+    await this.checkpoint();
+    const kid = activeKid(this.header);
+    const keys = this.keySets.get(kid)!;
+    for (const doc of Object.values(this.fake.snapshot())) {
+      if (!doc._id.startsWith('f:') || doc.kid === kid) continue;
+      const { fid, record } = await openFileRecord(doc, id => this.keySets.get(id)!);
+      const chunks = this.fake.snapshot();
+      const parts = await Promise.all(record.ch.map(id => openChunk(chunks[`c:${id}`]!, key => this.keySets.get(key)!)));
+      const bytes = new Uint8Array(parts.flatMap(part => [...part]));
+      const sealed = await sealFileChunks(keys, bytes, { compress: record.k === 'text' });
+      for (const chunk of sealed.chunks) if (!this.fake.snapshot()[String(chunk.doc._id)]) await this.put(chunk.doc);
+      await this.put(await sealFileRecord(keys, fid, { ...record, g: record.g + 1, h: await contentHash(keys, bytes), ch: sealed.ch }), doc);
+    }
+    await this.checkpoint();
+    this.header = { ...this.header, gen: this.header.gen + 1, at: this.tick(), keys: this.header.keys.map(key => key.kid === kid ? key : { ...key, state: 'retired' }) };
+    await this.put(await signHeader(this.authority.privateKey, this.header), this.fake.snapshot()['vault:header']);
+    await this.checkpoint();
+    for (const doc of Object.values(this.fake.snapshot())) {
+      if (/^(c|kw):/.test(doc._id) && doc.kid !== kid) this.fake.purge(doc._id);
+    }
   }
 
   async agentWrite(path: string, text: string): Promise<void> {
@@ -162,7 +208,7 @@ export class SimSlatio {
     const ids: string[] = [];
     for (const path of paths) {
       const prior = await this.findRecord(path);
-      if (!prior) throw new Error(`no live record ${path}`);
+      if (!prior || prior.record.d) throw new Error(`no live record ${path}`);
       await this.agentDelete(path);
       ids.push(`f:${prior.fid}`);
     }
@@ -193,13 +239,17 @@ export class SimSlatio {
     return this.clock;
   }
 
+  /** The live record at a path, else its newest deleted one: the server writes a deleted path's record again with g + 1. */
   private async findRecord(path: string): Promise<{ fid: string; record: FileRecord; doc: StoredDoc } | undefined> {
+    let deleted: { fid: string; record: FileRecord; doc: StoredDoc } | undefined;
     for (const doc of Object.values(this.fake.snapshot())) {
       if (!doc._id.startsWith('f:')) continue;
       const opened = await openFileRecord(doc, kid => this.keySets.get(kid)!);
-      if (opened.record.p === path && !opened.record.d) return { ...opened, doc };
+      if (opened.record.p !== path) continue;
+      if (!opened.record.d) return { ...opened, doc };
+      if (!deleted || opened.record.mt >= deleted.record.mt) deleted = { ...opened, doc };
     }
-    return undefined;
+    return deleted;
   }
 
   private async readPrevious(doc?: StoredDoc): Promise<PreviousCheckpoint | undefined> {

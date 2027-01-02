@@ -424,8 +424,8 @@ describe('Restore recovery that cannot finish', () => {
     const w = await pendingRestore('rc-key', 'rk');
     const before = serverDocs(w.fake);
     const restarted = await restart(w.device, w.fake, w.slatio, { vaultKeys: '{}' });
-    expect((await restarted.runtime.pull()).status).not.toBe('ok');
-    expect(restarted.runtime.restoreFailure()).toBe('a vault key is missing');
+    expect((await restarted.runtime.pull()).status).toBe('alarm');
+    expect(restarted.runtime.trustStatus().reason).toBe('needs-pairing');
     expect(serverDocs(w.fake)).toBe(before);
     expect(w.a.io.trashList).toEqual([]);
   });

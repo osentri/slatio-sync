@@ -74,6 +74,8 @@ export async function scanLocalVault(input: {
   io: Pick<VaultIO, 'read' | 'size' | 'exists' | 'stat'>;
   list: () => Promise<string[]>;
   state: SyncState; keys: KeySet; kid: string; maxFileBytes: number;
+  /** Lets a file synced under an older key count as unchanged when its bytes still match. */
+  keysFor?: (kid: string) => KeySet;
   /** Lifts a brake only when every held path is in its matching set; never with an empty or unstable listing. */
   approved?: ScanApproval;
   /** caseKeys of paths whose latest record is a tombstone and that have no live record. */
@@ -196,6 +198,11 @@ export async function scanLocalVault(input: {
     if (large.has(local) || unreadable.has(local) || fastPath.has(local)) continue;
     const hash = hashes.get(local);
     if (hash === undefined) continue;
+    // After a key change the pull brings the rewritten record; an untouched file is not a change.
+    if (entry.kid !== kid && input.keysFor) {
+      try { if (await contentHash(input.keysFor(entry.kid), await io.read(local)) === entry.syncedHash) continue; }
+      catch { /* unreadable or unkeyed: treated as changed */ }
+    }
     if (entry.kid !== kid || hash !== entry.syncedHash) { modified.push({ kind: 'upsert', path: entry.path }); heldHash.set(entry.path, hash); continue; }
     const stat = stats.get(local);
     // Stamp only when the stat matches the bytes that were hashed; a file edited in between is stamped on its next sync.

@@ -17,10 +17,10 @@ Inside, your vault is stored in CouchDB in a new format. File names are hidden, 
 
 ## How it works
 
-1. **Install.** Once Slatio Sync is listed in Community plugins, install it from there. Until then, copy the release files into your vault; see [Install](docs/user/install.md).
+1. **Install.** In Obsidian, open Settings, then Community plugins. Select Browse, search for "Slatio Sync", select Install, then Enable. See [Install](docs/user/install.md) to copy the release files by hand instead.
 2. **Pair.** In Slatio, press "Pair a device". Slatio shows a link and a QR code. Open the link on your device, or scan the code. Your device shows a 6-digit code. Type that code in Slatio, then press Allow.
 3. **Sync.** The plugin connects and syncs. A device that already has your notes only checks them. It does not upload or duplicate them.
-4. **Watch the status chip.** It shows Synced, Syncing, Waiting, Needs you, Stopped or Off. Open the Slatio Sync panel for details. There are no dialogs during normal work.
+4. **Watch the status chip.** It shows Synced, Syncing (with the number of files left), Waiting, Offline, Needs you, Stopped or Off. On a phone or tablet it is a button in the note header. Open the Slatio Sync panel for details. There are no dialogs during normal work.
 5. **Review kept copies when you choose.** If two devices edited the same lines of a note, the newest edit stays in the note. The other version is saved as a copy next to it. The panel lists the copy under Kept both versions. Use Open copy to read it, or Dismiss all when you are done.
 
 ## Security

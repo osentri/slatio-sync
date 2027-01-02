@@ -178,7 +178,7 @@ export class SyncSettingsTab extends PluginSettingTab {
           name: 'Trust memory',
           desc: 'Forgets the newest checkpoint this device has seen. Use only when Slatio refuses checkpoints you know are valid.',
           render: (setting) => {
-            setting.addButton(button => button.setButtonText('Reset…').setDestructive().onClick(() => {
+            setting.addButton(button => button.setButtonText('Reset trust memory…').setDestructive().onClick(() => {
               const modal = new Modal(this.app);
               modal.titleEl.setText('Reset trust memory?');
               modal.contentEl.createEl('p', { text: 'The next checkpoint from Slatio is accepted from the server without a check against the history this device has seen. Reset only if you trust the server now.' });
@@ -236,14 +236,14 @@ export class SyncSettingsTab extends PluginSettingTab {
           name: 'Vault binding',
           desc: 'Which Slatio vault this Obsidian vault belongs to.',
           render: (setting) => {
-            setting.addButton(button => button.setButtonText('Forget…').setDestructive().onClick(() => confirmForgetVaultBinding(this.plugin, () => this.update())));
+            setting.addButton(button => button.setButtonText('Forget vault binding…').setDestructive().onClick(() => confirmForgetVaultBinding(this.plugin, () => this.update())));
           },
         },
         ...(!this.plugin.session.paired && this.plugin.folderVaultId && createSecrets(this.plugin.app.secretStorage, () => this.plugin.folderVaultId).has('password') ? [{
           name: 'Stored keys',
           desc: 'Keys already stored for this vault in this app.',
           render: (setting: Setting) => {
-            setting.addButton(button => button.setButtonText('Replace…').setDestructive().onClick(() => confirmReplaceKeys(this.plugin)));
+            setting.addButton(button => button.setButtonText('Replace stored keys…').setDestructive().onClick(() => confirmReplaceKeys(this.plugin)));
           },
         }] : []),
         ...fields.map(([key, label]): SettingDefinitionItem => ({
